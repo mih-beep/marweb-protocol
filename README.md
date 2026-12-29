@@ -14,3 +14,4 @@ npm test
 ```
 
 - [Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Legal](docs/LEGAL.md) · [Security](SECURITY.md) (French for now)
+- Proposals, not implemented: [Local API](docs/TOOL.md) · [Web interface](docs/WEB_UI.md) · [Anonymity](docs/ANONYMITY.md)

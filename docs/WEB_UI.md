@@ -1,0 +1,95 @@
+# MARWEB : l'interface web locale
+
+> **Statut : proposition du 29 décembre 2026. Rien n'est codé.** Le code ira dans `app/`.
+
+## 1. La règle
+
+**L'utilisateur colle une URL de sitemap. Le reste est automatique.** Tous les réglages ont une valeur par défaut, aucun n'est obligatoire, aucun compte, aucune clé à gérer.
+
+## 2. Le parcours
+
+1. `npm run app` : le serveur démarre et le navigateur s'ouvre.
+2. Un seul champ : « Colle l'adresse d'un sitemap (ou d'un site) ».
+3. Entrée. Pas de formulaire, pas de confirmation. La ligne du site avance : *sitemap trouvé → règles vérifiées → lecture des pages (412 / 5 000) → prêt*, avec un bouton **Arrêter**.
+4. **On peut chercher dès les premières pages.** Les pages sont lues du plus récent au plus ancien, dans l'ordre de la sélection (`CRAWLER.md`, § 3). Un crawl complet de 5 000 pages prend environ 1 h 25.
+5. Ensuite, mise à jour quotidienne sans rien faire.
+
+Pendant le crawl, les pages vont dans un dossier de travail et dans l'index de recherche. Le `.marweb` signé est écrit à la fin de la passe. Un crawl interrompu reprend où il en était.
+
+### Coller un site au lieu d'un sitemap
+
+On cherche `/sitemap.xml` et les lignes `Sitemap:` de `robots.txt`. Le choix doit être **le même chez tout le monde**, car `siteId` vient de l'URL du sitemap : deux choix différents feraient deux sites qui ne se partagent rien. Règle proposée : `/sitemap.xml` en HTTPS s'il existe, sinon la première ligne `Sitemap:` dans l'ordre alphabétique.
+
+## 3. Quand ça échoue : une phrase claire
+
+| Cas | Message |
+|---|---|
+| robots.txt interdit | « Ce site refuse les robots comme MARWEB. Il n'est pas lu. » |
+| réservation TDMRep | « Ce site réserve ses droits sur la fouille de textes. Il n'est pas lu. » |
+| 401, 403, connexion | « Ce site bloque l'accès automatique ou demande une connexion. » |
+| pages payantes | « 1 188 pages réservées aux abonnés ont été ignorées. » |
+| pas de sitemap | « Aucun sitemap trouvé à cette adresse. » |
+| 10 sites déjà suivis | « Tu suis déjà 10 sites. Lequel remplacer ? » |
+
+Aucun bouton pour passer outre.
+
+**Attendre des refus sur les grands journaux.** Le Monde indique bloquer par défaut tout trafic non humain ([Digiday](https://digiday.com/media/le-monde-blocked-the-bots-now-its-working-out-what-to-do-about-paying-readers-showing-up-as-agents/)) : l'exemple `lemonde.fr` de nos documents serait probablement refusé. À confirmer au premier crawl réel. Pour les démonstrations, choisir un site ouvert aux robots.
+
+## 4. Trois vues
+
+Les six écrans demandés tiennent en trois.
+
+| Vue | Contenu |
+|---|---|
+| **Accueil** | champ d'ajout, champ de recherche, liste des sites (à jour, vieux de X, en cours, refusé ; pages ; taille ; dernière mise à jour ; changements) |
+| **Fiche d'un site** | changements du dernier cycle, pages ignorées et pourquoi, actualiser, ne plus suivre ; « partager ce site » quand le P2P existera |
+| **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), adoption (désactivée) et liste approuvée, applications autorisées, langue, port, « brancher mon IA » |
+
+Rien sur le P2P tant qu'il n'existe pas : pas de boutons morts.
+
+**Brancher mon IA** (facultatif, une fois) affiche l'adresse MCP et la configuration à copier. C'est la seule étape en plus du collage ; chercher dans l'interface n'en demande aucune.
+
+## 5. Technique
+
+- Serveur HTTP de Node ; une page HTML, du JavaScript sans framework, une feuille de style. Aucun CDN, aucune requête externe (`Content-Security-Policy: default-src 'self'`).
+- Français et anglais, selon la langue du navigateur, avec un bouton pour changer.
+- **Les titres et passages viennent du web : ils sont affichés comme du texte (`textContent`), jamais comme du HTML.** Sinon une page crawlée pourrait exécuter du code dans l'interface qui détient le jeton.
+- Sécurité : `TOOL.md`, § 8.
+- Progression : la page relit `/marweb/v1/sites` toutes les 2 secondes.
+
+Écritures :
+
+```
+POST   /marweb/v1/sites                  {"url": "…"}
+POST   /marweb/v1/sites/<site>/refresh
+DELETE /marweb/v1/sites/<site>
+PATCH  /marweb/v1/settings
+```
+
+## 6. Ce qui est stocké
+
+Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<site>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
+
+## 7. Limites
+
+- Le cycle quotidien ne tourne que si le programme tourne. Au lancement, les sites de plus de 24 h sont mis à jour. Un démarrage avec l'ordinateur viendra plus tard, désactivé par défaut.
+- **L'installation demande aujourd'hui Node, `git clone` et `npm install` : c'est un parcours de développeur.** Pour que n'importe qui n'ait qu'à coller une URL, il faudra un programme à double-cliquer, à prévoir après la v0.1.
+
+## 8. Ordre de code proposé
+
+1. crawler (avec `published`)
+2. recherche et API locale
+3. interface web
+4. cycle 24 h
+5. MCP
+6. P2P et désignation des crawleurs
+
+Le parcours « coller une URL, poser une question » marche à la fin du bloc 3, sans aucun réseau entre pairs. L'ordre validé jusqu'ici plaçait le P2P avant le cycle : c'est un changement.
+
+## 9. À décider
+
+| Question | Recommandation |
+|---|---|
+| Lancer le crawl à la touche Entrée, sans confirmation ? | oui |
+| Trois vues au lieu de six écrans ? | oui |
+| Nouvel ordre des blocs ? | oui |

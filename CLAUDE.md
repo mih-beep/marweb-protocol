@@ -49,6 +49,12 @@ Le mécanisme :
 
 ---
 
+## La règle d'usage
+
+**L'utilisateur colle une URL de sitemap. Le reste est automatique.** Chaque réglage a une valeur par défaut ; aucun n'est obligatoire.
+
+---
+
 ## Le format `.marweb`
 
 La spécification qui fait foi est **`docs/PROTOCOL.md`** (implémentée). En bref :
@@ -141,7 +147,7 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 - [ ] Disponibilité des URL vérifiées (jamais de comptage de pairs)
 - [ ] Anti-manipulation
 - [ ] Documentation dans `docs/CRAWLER.md`
-- [ ] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 12)
+- [ ] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 13)
 
 ### Priorité 4 — La couche P2P
 
@@ -159,17 +165,18 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 - [ ] Gérer : changements de sitemap, suppressions, ajouts
 - [ ] Tests : site inchangé (rien), site modifié (1 page), site supprimé (diff)
 
-### Priorité 6 — L'API (future, non requise pour v0.1)
+### Priorité 6 — L'API locale et l'interface web (proposées, à valider)
 
-- [ ] Indice de design : un endpoint compatible OpenAI qui sert le contenu `.marweb` comme une API de recherche
-- [ ] Pas d'implémentation en v0.1
+- [ ] API : `docs/TOOL.md`
+- [ ] Interface web dans `app/` : `docs/WEB_UI.md` (propose un nouvel ordre des blocs)
+- [ ] Anonymat des pairs : `docs/ANONYMITY.md`
 
 ---
 
 ## Ce que tu ne fais pas
 
 - ❌ **Ne modifie pas MAR.** MARWEB est un dépôt séparé.
-- ❌ **N'implémente pas l'« outil à venir »** (l'API) — version future.
+- ❌ **Ne code pas l'API ni l'interface** avant la validation de `docs/TOOL.md` et `docs/WEB_UI.md`.
 - ❌ **N'implémente pas le réseau à 100 000 utilisateurs** — version future.
 - ❌ **Ne sur-ingénieurise pas.** La vision est simple. Le code doit être simple.
 - ❌ **Ne fais pas de consensus global coûteux** — le crawl doit être cheap.
@@ -205,7 +212,7 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 
 > **MARWEB — le web pour les systèmes informatiques et les IA locales. 1 million de sites. 100 000 personnes. 10 URLs chacune. 0 €. L'outil viendra. La vision est déjà là.**
 
-(1 million de sites = plafond à une copie par site ; voir `docs/CRAWLER.md`, § 11.)
+(1 million de sites = plafond à une copie par site ; voir `docs/CRAWLER.md`, § 12.)
 
 ---
 

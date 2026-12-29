@@ -14,3 +14,4 @@ npm test
 ```
 
 - [Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Cadre légal](docs/LEGAL.md) · [Sécurité](SECURITY.md)
+- Propositions, non codées : [API locale](docs/TOOL.md) · [Interface web](docs/WEB_UI.md) · [Anonymat](docs/ANONYMITY.md)
