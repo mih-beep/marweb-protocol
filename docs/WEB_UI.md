@@ -1,6 +1,6 @@
 # MARWEB : l'interface web locale
 
-> **Statut : proposition du 29 décembre 2026. Rien n'est codé.** Le code ira dans `app/`.
+> **Statut : validé le 29 décembre 2026. Seul le crawler (§ 8, bloc 1) est codé.** Le code ira dans `app/`.
 
 ## 1. La règle
 
@@ -68,7 +68,7 @@ PATCH  /marweb/v1/settings
 
 ## 6. Ce qui est stocké
 
-Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<site>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
+Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<hôte>.<8 caractères du siteId>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
 
 ## 7. Limites
 

@@ -133,13 +133,13 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 
 ### Priorité 2 — Le crawler
 
-- [ ] `src/crawler.ts` : BFS sur sitemap (sitemap index → sitemaps → URLs)
-- [ ] Nettoyage HTML (extraire le texte, retirer pub/nav/script)
-- [ ] Retrait des injections (texte caché, faux boutons, motifs ancrés ; `docs/CRAWLER.md`, § 5)
-- [ ] Structuration en blocs de texte (`docs/PROTOCOL.md`, § 4)
-- [ ] Sélection déterministe jusqu'au plafond de pages
-- [ ] Respecter robots.txt, rate limits, retries
-- [ ] Tests : sitemap simple, sitemap index, site protégé, site avec injection
+- [x] `src/crawler.ts` : BFS sur sitemap (sitemap index → sitemaps → URLs)
+- [x] Nettoyage HTML (extraire le texte, retirer pub/nav/script)
+- [x] Retrait des injections (texte caché, faux boutons, motifs ancrés ; `docs/CRAWLER.md`, § 5)
+- [x] Structuration en blocs de texte (`docs/PROTOCOL.md`, § 4)
+- [x] Sélection déterministe jusqu'au plafond de pages
+- [x] Respecter robots.txt, rate limits, retries
+- [x] Tests : sitemap simple, sitemap index, site protégé, site avec injection
 
 ### Priorité 3 — Le crawl intelligent
 
@@ -165,7 +165,9 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 - [ ] Gérer : changements de sitemap, suppressions, ajouts
 - [ ] Tests : site inchangé (rien), site modifié (1 page), site supprimé (diff)
 
-### Priorité 6 — L'API locale et l'interface web (proposées, à valider)
+### Priorité 6 — L'API locale et l'interface web (validées)
+
+Ordre des blocs (`docs/WEB_UI.md`, § 8) : crawler, recherche et API, interface web, cycle 24 h, MCP, P2P et désignation. Cet ordre remplace la numérotation des priorités ci-dessus.
 
 - [ ] API : `docs/TOOL.md`
 - [ ] Interface web dans `app/` : `docs/WEB_UI.md` (propose un nouvel ordre des blocs)
@@ -176,7 +178,6 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 ## Ce que tu ne fais pas
 
 - ❌ **Ne modifie pas MAR.** MARWEB est un dépôt séparé.
-- ❌ **Ne code pas l'API ni l'interface** avant la validation de `docs/TOOL.md` et `docs/WEB_UI.md`.
 - ❌ **N'implémente pas le réseau à 100 000 utilisateurs** — version future.
 - ❌ **Ne sur-ingénieurise pas.** La vision est simple. Le code doit être simple.
 - ❌ **Ne fais pas de consensus global coûteux** — le crawl doit être cheap.

@@ -26,6 +26,12 @@ export type {
   PageEntry,
   PageInput,
 } from './format.js';
+export { crawl, CrawlRefused, DEFAULT_PAGES } from './crawler.js';
+export type { CrawlOptions, CrawlResult, Journal, JournalEntry, Plan, Progress, RefusalReason, SkipReason } from './crawler.js';
+export { CLEANER_VERSION, extract } from './extract.js';
+export type { Extracted } from './extract.js';
+export { isPublicAddress } from './net.js';
+export { dataDir, openJournal, saveCrawl, siteFile } from './store.js';
 export { bucketOf, bucketRoots, differingBuckets, merkleRoot } from './merkle.js';
 export type { InclusionProof, Leaf, ProofStep } from './merkle.js';
 export { generateKeys, peerIdOf, publicKeyOf } from './signature.js';

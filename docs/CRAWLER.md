@@ -1,6 +1,6 @@
 # MARWEB : crawler et crawl intelligent
 
-> **Statut : spécification validée le 29 décembre 2026. Rien de ce document n'est encore codé.** Les valeurs chiffrées sont des réglages par défaut.
+> **Statut : spécification validée le 29 décembre 2026. Les §§ 3 à 5 sont codés (`src/`), le reste ne l'est pas.** Les valeurs chiffrées sont des réglages par défaut.
 
 ## 1. Vocabulaire
 
@@ -24,8 +24,9 @@ Mesuré : 17 Mo par site de 5 000 pages de 6 000 caractères (`PROTOCOL.md`, § 
 
 1. `http(s)` uniquement. Les adresses privées, locales et réservées sont refusées **à la connexion**, redirections comprises.
 2. Parcours en largeur des index : profondeur 3, 200 fichiers, 50 Mio et 50 000 URL par fichier, gzip borné. Au-delà de 200 fichiers, les plus récents d'abord.
-3. Seules les URL du même hôte que le sitemap sont gardées (`www.` ignoré).
-4. **Sélection déterministe** : tri par `lastmod` décroissant (absent en dernier), puis par URL. On prend les N premières, N étant le plafond.
+3. Seules les URL du même hôte que le sitemap sont gardées (`www.` ignoré). Les fichiers qui ne sont pas des pages (`.pdf`, images…) sont écartés.
+4. **Sélection déterministe** : tri par `lastmod` décroissant (à défaut, date de publication ; sans date en dernier), puis par URL. On prend les N premières, N étant le plafond.
+5. Si l'adresse donnée est un site : `/sitemap.xml`, sinon la première ligne `Sitemap:` de `robots.txt` par ordre alphabétique. Dans tous les cas, l'URL retenue est celle atteinte après redirections (`www`, `https`), pour que tous les pairs aient le même `siteId`.
 
 Une copie minimale est donc le début d'une copie étendue, et sur un site d'actualité la fenêtre glisse.
 
@@ -46,6 +47,11 @@ Le « BFS au maximum pour les sites populaires » devient : **le plafond, pour t
 - **Retrait** : un site interdit `MARWEB` dans son robots.txt ; le logiciel non modifié efface ces pages à son cycle suivant, chez tous les abonnés.
 - **Débit** : 1 requête par seconde et par hôte, davantage d'écart si `Crawl-delay` le demande. `Retry-After` et recul exponentiel sur 429 et 503. 3 essais, 20 s de délai, 5 Mio par page, HTML seulement. Ni cookie ni identifiants. L'agent utilisateur donne l'adresse du dépôt.
 
+- **TDMRep** : un seul signal « réservé » suffit, même si le rapport du W3C permet à une page d'annuler le fichier. Dans `tdmrep.json`, la première règle qui correspond décide. Fichier illisible ou injoignable : on ne lit rien.
+- **Paywall** : aussi `article:content_tier` à `locked` ou `metered`, et un élément de classe `paywall`.
+- **Arrêt** : 5 refus d'affilée sans aucune page gardée (20 ensuite) et le crawl s'arrête.
+- **Reprise** : un crawl interrompu reprend pendant 24 h. Un crawl inachevé n'est pas signé, car les pages manquantes passeraient pour supprimées.
+
 Le protocole ne garantit rien au-delà : voir `LEGAL.md`.
 
 ## 5. Nettoyage et injection
@@ -53,6 +59,8 @@ Le protocole ne garantit rien au-delà : voir `LEGAL.md`.
 Analyseur HTML maison (zéro dépendance).
 
 **Retirés** : `script`, `style`, `noscript`, `template`, `iframe`, `svg`, `nav`, `header`, `footer`, `aside`, `form`, `button` (faux boutons compris), blocs de publicité, bandeaux et lettres d'information. Priorité à `<main>` et `<article>`.
+
+Trois exceptions, pour ne pas perdre le contenu : le `header` d'un article est gardé (il porte le titre) ; un `form` qui contient l'essentiel de la page est gardé ; un bloc qui représente l'essentiel de la page n'est pas retiré pour son nom de classe ou pour `aria-hidden`.
 
 **Retirés et signalés** :
 
@@ -68,7 +76,7 @@ L'ancrage évite de supprimer « Operating system: Linux ». En contrepartie, un
 
 ### 6.1 Ce que les pairs annoncent
 
-Une annonce signée par pair : clé publique, adresse, heure, places libres, et pour chaque site **partagé** : `sitemapUrl`, plafond, `head`, `merkleRoot`, `createdAt`.
+**Une annonce par site partagé**, signée par la clé de ce site, jamais une liste (`ANONYMITY.md`) : clé publique, adresse, heure, `sitemapUrl`, plafond, `head`, `merkleRoot`, `createdAt`. Les places libres sont annoncées à part, sous une autre clé. Dans la suite, `peerId(p)` désigne l'identité de `p` **pour ce site**.
 
 Le partage est **désactivé par défaut**, site par site : annoncer ses sites révèle ses centres d'intérêt. Un site non partagé est crawlé directement, sans rien demander aux pairs. La suite concerne les sites partagés.
 

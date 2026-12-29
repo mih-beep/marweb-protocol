@@ -1,6 +1,6 @@
 # MARWEB : anonymat des pairs
 
-> **Statut : proposition du 29 décembre 2026. Rien n'est codé.**
+> **Statut : validé le 29 décembre 2026. La clé par site est codée ; le partage ne l'est pas.**
 
 ## 1. Le problème
 

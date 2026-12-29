@@ -1,6 +1,6 @@
 # MARWEB : l'outil local (API)
 
-> **Statut : proposition du 29 décembre 2026. Rien n'est codé.**
+> **Statut : validé le 29 décembre 2026. L'API n'est pas codée.** Le champ `published` (§ 5) est dans le format.
 
 ## 1. But
 
