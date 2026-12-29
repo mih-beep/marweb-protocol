@@ -32,7 +32,7 @@ function forge(edit: (f: Forgery) => void, signWith?: { publicKey: string; priva
 
   const indexHash = hashTuple(
     'MARWEB/1:index',
-    manifest.pages.map((p) => [p.url, p.hash, p.size, p.lastmod, p.etag, p.httpLastModified, p.fetchedAt, p.flags]),
+    manifest.pages.map((p) => [p.url, p.hash, p.size, p.published, p.lastmod, p.etag, p.httpLastModified, p.fetchedAt, p.flags]),
   );
   manifest.merkleRoot = head.merkleRoot = merkleRoot(manifest.pages);
   head.indexHash = indexHash;

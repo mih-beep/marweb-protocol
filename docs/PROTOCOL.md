@@ -87,13 +87,14 @@ Entrée de `pages` :
 |---|---|
 | `url` | forme normale http(s), sans identifiants ni fragment, ≤ 2 048, **même hôte que le sitemap** (`www.` ignoré) |
 | `hash`, `size` | empreinte et taille du fichier de page |
+| `published` | date de publication déclarée par le site, ou `null` |
 | `lastmod`, `httpLastModified` | ASCII ≤ 40, ou `null` |
 | `etag` | ASCII ≤ 200, ou `null` |
 | `fetchedAt` | date |
 | `flags` | ≤ 16 étiquettes `[a-z0-9-]`, triées, sans doublon |
 
 ```
-indexHash  = H("MARWEB/1:index", [[url, hash, size, lastmod, etag, httpLastModified, fetchedAt, flags], …])
+indexHash  = H("MARWEB/1:index", [[url, hash, size, published, lastmod, etag, httpLastModified, fetchedAt, flags], …])
 globalHash = H("MARWEB/1:file", formatVersion, exportedAt, site, sitemapUrl, head, merkleRoot,
                indexHash, media, [[nom, empreinte], …] trié par nom)
 ```

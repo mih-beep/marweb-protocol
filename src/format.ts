@@ -48,6 +48,8 @@ export type PageEntry = {
   url: string;
   hash: string;
   size: number;
+  /** Publication date declared by the site, or null. */
+  published: string | null;
   lastmod: string | null;
   etag: string | null;
   httpLastModified: string | null;
@@ -58,6 +60,7 @@ export type PageEntry = {
 export interface PageInput extends PageContent {
   url: string;
   fetchedAt: string;
+  published?: string | null;
   lastmod?: string | null;
   etag?: string | null;
   httpLastModified?: string | null;
@@ -253,7 +256,7 @@ export function decodePage(bytes: Uint8Array): PageContent {
 const indexHashOf = (pages: readonly PageEntry[]): string =>
   hashTuple(
     'MARWEB/1:index',
-    pages.map((p) => [p.url, p.hash, p.size, p.lastmod, p.etag, p.httpLastModified, p.fetchedAt, p.flags]),
+    pages.map((p) => [p.url, p.hash, p.size, p.published, p.lastmod, p.etag, p.httpLastModified, p.fetchedAt, p.flags]),
   );
 
 const checkpointHashOf = (sitemapUrl: string, c: Omit<Checkpoint, 'hash' | 'signature'>): string =>
@@ -330,6 +333,7 @@ export function createMarweb(previous: Uint8Array | null, input: CreateInput): B
       url: page.url,
       hash,
       size: bytes.length,
+      published: page.published ?? null,
       lastmod: page.lastmod ?? null,
       etag: page.etag ?? null,
       httpLastModified: page.httpLastModified ?? null,
@@ -401,7 +405,7 @@ const MANIFEST_KEYS = [
   'format', 'formatVersion', 'exportedAt', 'site', 'sitemapUrl', 'head',
   'merkleRoot', 'pages', 'media', 'files', 'globalHash',
 ] as const;
-const PAGE_KEYS = ['url', 'hash', 'size', 'lastmod', 'etag', 'httpLastModified', 'fetchedAt', 'flags'] as const;
+const PAGE_KEYS = ['url', 'hash', 'size', 'published', 'lastmod', 'etag', 'httpLastModified', 'fetchedAt', 'flags'] as const;
 const CHECKPOINT_KEYS = [
   'seq', 'parent', 'siteId', 'createdAt', 'cleanerVersion', 'merkleRoot',
   'pageCount', 'indexHash', 'diffHash', 'publicKey', 'hash', 'signature',
@@ -433,6 +437,7 @@ function readPages(value: CborValue | undefined, site: string): PageEntry[] {
     need(isHash(p.hash) && isCount(p.size), 'page hash or size');
     need(isShort(p.lastmod, 40) && isShort(p.httpLastModified, 40) && isShort(p.etag, 200), 'page metadata');
     need(isDate(p.fetchedAt), 'page fetch date');
+    need(p.published === null || isDate(p.published), 'page publication date');
     checkFlags(p.flags);
     return p as unknown as PageEntry;
   });

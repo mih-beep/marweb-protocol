@@ -26,6 +26,13 @@ test('round trip', () => {
   assert.equal(diffs.size, 0);
 });
 
+test('the publication date is kept and covered by the signature', () => {
+  const dated = create(null, [page('a', 'first', { published: '2025-12-31T08:00:00Z' })]);
+  assert.equal(readMarweb(dated).manifest.pages[0]!.published, '2025-12-31T08:00:00Z');
+  assert.notEqual(readMarweb(dated).checkpoints[0]!.indexHash, readMarweb(create(null, [page('a', 'first')])).checkpoints[0]!.indexHash);
+  assert.throws(() => create(null, [page('a', 'first', { published: 'yesterday' })]), MarwebError);
+});
+
 test('the same input gives the same bytes', () => {
   const pages = [page('a', 'first'), page('b', 'second')];
   assert.deepEqual(create(null, pages), create(null, [...pages].reverse()));
