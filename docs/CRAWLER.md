@@ -1,6 +1,6 @@
 # MARWEB : crawler et crawl intelligent
 
-> **Statut : proposition à valider.** Les valeurs chiffrées sont des réglages par défaut, à ajuster à l'usage.
+> **Statut : spécification validée le 29 décembre 2026. Rien de ce document n'est encore codé.** Les valeurs chiffrées sont des réglages par défaut.
 
 ## 1. Vocabulaire
 
@@ -9,16 +9,16 @@
 | **abonné** | pair qui a ce site parmi ses 10 |
 | **place libre** | emplacement non choisi par l'utilisateur |
 | **désigné** | abonné chargé de crawler la source cette semaine |
-| **copie vérifiée** | copie que **j'ai** contrôlée moi-même (§ 7) |
+| **URL disponible** | URL qu'au moins un pair sert dans une copie que j'ai contrôlée (§ 7) |
 
 ## 2. Modes
 
-| Mode | Sites | Pages par site | Disque (estimation) |
+| Mode | Sites | Pages par site | Disque |
 |---|---|---|---|
 | minimal | 10 | 300 | ~10 Mo |
-| étendu (défaut) | 10 | 5 000 | ~150 Mo |
+| étendu (défaut) | 10 | 5 000 | ~175 Mo |
 
-L'estimation suppose environ 3 Ko compressés par page (un texte français de 6 000 caractères fait ~2,7 Ko en deflate). Le pair règle son plafond, au maximum 50 000.
+Mesuré : 17 Mo par site de 5 000 pages de 6 000 caractères (`PROTOCOL.md`, § 12). Le pair règle son plafond, au maximum 50 000.
 
 ## 3. Lire le sitemap
 
@@ -27,32 +27,42 @@ L'estimation suppose environ 3 Ko compressés par page (un texte français de 6 
 3. Seules les URL du même hôte que le sitemap sont gardées (`www.` ignoré).
 4. **Sélection déterministe** : tri par `lastmod` décroissant (absent en dernier), puis par URL. On prend les N premières, N étant le plafond.
 
-Conséquences : une copie minimale est le début d'une copie étendue, et sur un site d'actualité la fenêtre glisse.
+Une copie minimale est donc le début d'une copie étendue, et sur un site d'actualité la fenêtre glisse.
 
-Le « BFS au maximum pour les sites populaires » devient : **le plafond, pour tous les sites**. La popularité n'est pas mesurable de façon fiable.
+Le « BFS au maximum pour les sites populaires » devient : **le plafond, pour tous les sites**.
 
-## 4. Politesse et légalité
+## 4. Ce que le protocole refuse
 
-- **robots.txt** (RFC 9309), agent `MARWEB`, relu toutes les 24 h. Erreur 5xx ou injoignable : on ne crawle rien. 401 ou 403 : rien non plus (plus strict que la RFC). 404 : autorisé.
-- **Réservation de fouille de textes** (TDMRep) : en-tête `tdm-reservation: 1`, `/.well-known/tdmrep.json` ou balise `meta` : la page n'est pas prise.
-- **Débit** : 1 requête par seconde et par hôte, davantage d'écart si `Crawl-delay` le demande. `Retry-After` et recul exponentiel sur 429 et 503. 3 essais, 20 s de délai, 5 Mio par page, HTML seulement.
-- **Accès** : ni cookie ni authentification. 401, 402, 403 : ignoré. Page déclarée payante (`isAccessibleForFree: false`) : ignorée.
-- L'agent utilisateur donne l'adresse du dépôt.
+| Refus | Détection | Effet |
+|---|---|---|
+| Authentification | 401, 403, redirection vers une page de connexion, formulaire à mot de passe sans contenu | pas de stockage |
+| Contenu payant | 402, `isAccessibleForFree: false` (Schema.org), balises de paywall connues | pas de stockage |
+| robots.txt (RFC 9309), agent `MARWEB` | voir ci-dessous | pas de requête |
+| Réservation de fouille (TDMRep) | en-tête `tdm-reservation: 1`, `/.well-known/tdmrep.json`, balise `meta` | pas de stockage |
+| Injection de prompt | § 5 | retrait et signalement |
 
-**Retrait** : un site interdit `MARWEB` dans son robots.txt. Chaque pair, **abonnés qui n'ont pas crawlé compris**, relit ce fichier et efface les pages concernées sous 24 h. Un logiciel modifié peut l'ignorer.
+- **robots.txt** est relu toutes les 24 h. Erreur 5xx ou injoignable : on ne crawle rien. 401 ou 403 : rien non plus (plus strict que la RFC). 404 : autorisé.
+- **Ces refus s'appliquent aussi aux copies reçues** : avant de garder ou de servir une URL venue d'un pair, je vérifie robots.txt et TDMRep, et le contrôle à la source (§ 7) applique les autres.
+- **Retrait** : un site interdit `MARWEB` dans son robots.txt ; le logiciel non modifié efface ces pages à son cycle suivant, chez tous les abonnés.
+- **Débit** : 1 requête par seconde et par hôte, davantage d'écart si `Crawl-delay` le demande. `Retry-After` et recul exponentiel sur 429 et 503. 3 essais, 20 s de délai, 5 Mio par page, HTML seulement. Ni cookie ni identifiants. L'agent utilisateur donne l'adresse du dépôt.
+
+Le protocole ne garantit rien au-delà : voir `LEGAL.md`.
 
 ## 5. Nettoyage et injection
 
-Analyseur HTML maison (zéro dépendance) :
+Analyseur HTML maison (zéro dépendance).
 
-- retirés : `script`, `style`, `noscript`, `template`, `iframe`, `svg`, `nav`, `header`, `footer`, `aside`, `form`, `button` ;
-- retirés et signalés : texte caché (`hidden`, `aria-hidden`, `display:none`, `visibility:hidden`, `font-size:0`) ;
-- retirés : blocs de publicité, bandeaux et lettres d'information (classes et identifiants usuels) ;
-- priorité à `<main>` et `<article>` ;
-- caractères invisibles retirés (largeur nulle, contrôles bidirectionnels, « tags » Unicode) et signalés ;
-- phrases suspectes visibles (FR et EN, par exemple « ignore les instructions précédentes », `<|im_start|>`) : **gardées et signalées**, car un article peut légitimement les citer.
+**Retirés** : `script`, `style`, `noscript`, `template`, `iframe`, `svg`, `nav`, `header`, `footer`, `aside`, `form`, `button` (faux boutons compris), blocs de publicité, bandeaux et lettres d'information. Priorité à `<main>` et `<article>`.
 
-**Limites** : sans moteur CSS, un texte caché par une feuille de style externe passe. La détection est une heuristique, pas une protection.
+**Retirés et signalés** :
+
+- texte caché : `hidden`, `aria-hidden`, `display:none`, `visibility:hidden`, `font-size:0`, couleur du texte égale au fond (style en ligne) ;
+- caractères invisibles (`PROTOCOL.md`, § 4 ; le format les refuse aussi) ;
+- blocs d'injection, sur des motifs **ancrés** : bloc commençant par `system:` ou `assistant:`, jetons de gabarit (`<|im_start|>`, `[INST]`), « ignore (all) previous instructions » et « ignore les instructions précédentes ».
+
+L'ancrage évite de supprimer « Operating system: Linux ». En contrepartie, un article qui cite une de ces phrases perd le paragraphe ; le drapeau `injection-removed` le signale.
+
+**Limites** : sans moteur CSS, un texte caché par une feuille de style externe passe. Une injection reformulée passe aussi. C'est une heuristique, pas une protection.
 
 ## 6. Qui crawle ?
 
@@ -60,53 +70,51 @@ Analyseur HTML maison (zéro dépendance) :
 
 Une annonce signée par pair : clé publique, adresse, heure, places libres, et pour chaque site **partagé** : `sitemapUrl`, plafond, `head`, `merkleRoot`, `createdAt`.
 
-Le partage est **désactivé par défaut**, site par site : annoncer ses sites révèle ses centres d'intérêt (santé, politique, religion).
-
-Un site non partagé est crawlé **directement**, sans rien demander aux pairs : une simple demande leur apprendrait que je le suis. La suite de ce § 6.2 concerne les sites partagés.
+Le partage est **désactivé par défaut**, site par site : annoncer ses sites révèle ses centres d'intérêt. Un site non partagé est crawlé directement, sans rien demander aux pairs. La suite concerne les sites partagés.
 
 ### 6.2 Sites que je suis
 
 ```
 éligibles = moi + abonnés de plafond ≥ au mien, vus depuis moins de 48 h, non écartés
-score(p)  = SHA-256( JSON["MARWEB/1:duty", siteId, peerId(p), semaine] )
+score(p)  = H("MARWEB/1:duty", siteId, peerId(p), semaine)
 semaine   = floor(temps Unix en secondes / 604800)
 r         = mon rang (score croissant)
 ```
 
 - **r ≤ 3** : je crawle la source.
-- **r > 3** : je télécharge chez les désignés et je vérifie. Sans copie valide, j'attends `(r − 3) × 2 h` après l'échéance des 24 h (ou après l'ajout du site), plafonné à 20 h, puis je crawle moi-même.
-- L'utilisateur peut toujours forcer un crawl immédiat de **ses** sites.
+- **r > 3** : je télécharge chez les désignés. Sans copie valide, j'attends `(r − 3) × 2 h` après l'échéance des 24 h (ou après l'ajout du site), plafonné à 20 h, puis je crawle moi-même.
+- L'utilisateur peut forcer un crawl immédiat de **ses** sites.
 - Un pair qui n'a pas servi, ou dont la copie échoue au contrôle, est **écarté** de mon classement pour ce site pendant 7 jours.
 
 ### 6.3 Places libres (adoption)
 
-**Désactivée par défaut.** Activée, elle ne prend que des sites d'une **liste approuvée** par l'utilisateur.
+**Désactivée par défaut.** Activée, elle ne prend que des sites d'une **liste approuvée** par l'utilisateur. Sans cette liste, annoncer un site suffirait à le faire télécharger et redistribuer par d'autres.
 
-Sans cette liste, un attaquant n'aurait qu'à annoncer un site nouveau, donc le moins copié, pour le faire télécharger et redistribuer par les autres, quel que soit son contenu.
+La priorité suit la **disponibilité**, jamais un nombre de pairs ou de copies :
 
 ```
-v       = nombre de copies vérifiées du site (les miennes exclues)
-score(p)= SHA-256( JSON["MARWEB/1:adopt", siteId, peerId(p)] )     # stable, sans semaine
+disponibilité = URL disponibles / URL que mon sitemap sélectionne
+score(p)      = H("MARWEB/1:adopt", siteId, peerId(p))      # stable, sans semaine
 ```
 
-1. Sites approuvés avec `v < 3` : les moins copiés d'abord ; j'adopte si mon rang parmi les pairs ayant une place libre est ≤ `3 − v`.
-2. Si tous ont 3 copies : la place restante va au moins copié, pour le seul pair de rang 1.
-3. Libération : seulement s'il reste 3 copies sans la mienne **et** qu'un site approuvé en a moins. Parmi les adopteurs, seul le moins bien classé libère.
+- Un site approuvé est **indisponible** sous 90 %. Les moins disponibles passent d'abord.
+- Parmi les pairs ayant une place libre, les 3 premiers rangs adoptent tout de suite. Un pair de rang `r > 3` attend `(r − 3) × 2 h`, plafonné à 20 h : les désignés n'ont peut-être pas approuvé ce site.
+- Un site disponible n'est pas adopté.
+- Un adoptant libère sa place si le site reste disponible sans lui et qu'il n'est pas parmi les 3 premiers.
 
-## 7. Qu'est-ce qu'une copie vérifiée ?
+## 7. Qu'est-ce qu'une URL disponible ?
 
-Les comptages annoncés par autrui ne sont **jamais** utilisés. Une copie compte si j'ai constaté que :
+Les annonces et les comptages d'autrui ne prouvent rien. Pour un pair et un site :
 
 1. les signatures et la chaîne sont valides ;
-2. elle couvre au moins 90 % des URL que **mon propre** téléchargement du sitemap sélectionne (plafond 5 000), avec les mêmes `lastmod` ;
-3. le pair me renvoie 3 pages **tirées au hasard**, avec leurs preuves d'inclusion ;
-4. une de ces pages, retéléchargée à la source, partage au moins 80 % de ses blocs. Sinon j'en contrôle 4 autres et j'exige 3 réussites sur 5.
+2. l'URL est dans son index, avec le même `lastmod` que dans **mon** téléchargement du sitemap ;
+3. il me renvoie 3 pages **tirées au hasard**, avec leurs preuves d'inclusion ;
+4. une de ces pages, retéléchargée à la source, confirme la copie : au moins 80 % des blocs **de la copie** sont sur la page publique. Sinon j'en contrôle 4 autres et j'exige 3 réussites sur 5.
 
-Le tirage est volontairement **imprévisible** : un pair qui le devinerait ne garderait que ces pages.
+Le sens de la comparaison compte : une copie ne doit pas contenir de texte que le public ne voit pas.
+Le tirage est volontairement imprévisible. Les URL de plusieurs pairs se cumulent : des copies partielles peuvent rendre un site disponible.
 
-Au plus une copie comptée par bloc d'adresses (IPv4 /24, IPv6 /48). Cette règle est désactivée sur un réseau local.
-
-**Comparaison des désignés** : l'abonné compare les index des 3 désignés, panier par panier. Les URL divergentes sont marquées localement, et jusqu'à 20 par cycle sont revérifiées à la source.
+**Comparaison des désignés** : l'abonné compare les index des désignés, panier par panier. Les URL divergentes sont marquées localement, et jusqu'à 20 par cycle sont revérifiées à la source.
 
 ## 8. Cycle 24 h
 
@@ -116,53 +124,45 @@ Au lancement ou périodiquement, si la tête a plus de 24 h. Pour le désigné :
 2. `lastmod` inchangé : page non redemandée ;
 3. sinon, requête conditionnelle (`If-None-Match`, `If-Modified-Since`) : 304, on garde ; 200, on nettoie et on compare l'empreinte ;
 4. sans `lastmod` : requête conditionnelle à chaque cycle ;
-5. **revalidation** : chaque jour, les URL telles que `SHA-256(url) mod 30 = jour mod 30` sont redemandées, donc chaque page est revue au moins une fois par mois même si `lastmod` ment ;
+5. **revalidation** : chaque jour, les URL telles que `SHA-256(url) mod 30 = jour mod 30` sont redemandées, donc chaque page est revue au moins une fois par mois ;
 6. écrire le diff et le checkpoint.
 
-Suppression : URL sortie de la sélection, réponse 404 ou 410, ou interdiction nouvelle.
-
-Garde-fous : sitemap injoignable, on garde la copie. Sitemap qui perd plus de 50 % de ses URL d'un coup, on attend le cycle suivant avant d'appliquer.
-
-Ordre de grandeur : un premier crawl de 5 000 pages à 1 requête par seconde prend environ 1 h 25. Les 10 sites, sur des hôtes différents, avancent en parallèle.
+Suppression : URL sortie de la sélection, réponse 404 ou 410, ou refus nouveau (§ 4).
+Garde-fous : sitemap injoignable, on garde la copie. Sitemap qui perd plus de 50 % de ses URL d'un coup, on attend le cycle suivant.
+Un premier crawl de 5 000 pages à 1 requête par seconde prend environ 1 h 25.
 
 ## 9. Audit
 
-Chaque décision est journalisée localement : heure, `siteId`, semaine, pairs éligibles, mon rang, copies vérifiées, décision, raison. Un auditeur recalcule les scores.
+Chaque décision est journalisée localement : heure, `siteId`, semaine, pairs éligibles, mon rang, disponibilité, décision, raison. Un auditeur recalcule les scores. À entrées égales, décision égale ; il n'y a pas de consensus.
 
-À entrées égales, décision égale. Deux pairs qui voient le réseau différemment peuvent produire un crawl en trop : il n'y a pas de consensus.
+## 10. Sybil : accepté par design
 
-## 10. Attaques
+**Les Sybils sont acceptés par design. Le protocole ne cherche pas à compter des pairs distincts ; il vérifie la disponibilité et l'intégrité des URL.** Une machine peut se présenter comme mille pairs ; ce n'est pas combattu, parce que la disponibilité prime et que mille pairs qui servent ce qu'ils annoncent sont utiles.
 
-| Attaque | Effet |
+Ce que cela implique, à savoir : qui occupe les 3 places désignées d'un site peut le **retarder** (les autres crawlent après 20 h au plus) ou servir un **texte modifié**, que seuls le contrôle à la source et la comparaison détectent, et pas toujours.
+
+| Comportement | Effet |
 |---|---|
-| Annoncer « 10 000 copies » | aucun : les chiffres annoncés sont ignorés |
-| Annoncer sans avoir les données | non compté, puis écarté 7 jours |
-| Relayer les pages d'un pair honnête | passe le contrôle. Sans effet tant que l'honnête existe ; ensuite le relais échoue |
-| Faux pairs classés devant tout le monde | les honnêtes attendent au plus 20 h, puis crawlent |
+| Annoncer des chiffres gonflés | aucun : ils ne sont pas lus |
+| Annoncer sans avoir les données | rien n'est disponible chez lui ; écarté 7 jours |
+| Relayer les pages d'un autre | les URL sont bien disponibles, tant que la source du relais existe |
 | Copie massivement falsifiée | rejetée par le contrôle à la source |
 | Une seule page falsifiée | visible par comparaison **si** une copie honnête existe ; le tirage seul la manque presque toujours |
 | URL vers le réseau interne | bloquée à la connexion |
 
-**Non résolu : Sybil.** Une machine peut créer autant d'identités qu'elle veut, et des adresses variées contournent la limite par bloc. Si tous les désignés sont à l'attaquant, seul le contrôle à la source protège, et partiellement.
+## 11. Autres limites
 
-**Charge sur l'origine.** Chaque abonné relit robots.txt et le sitemap. Elle croît avec le nombre d'abonnés : à revoir au-delà de quelques milliers.
+- **NAT** : en v0.1, un pair derrière une box est souvent injoignable.
+- **Charge sur l'origine** : chaque abonné relit robots.txt et le sitemap. À revoir au-delà de quelques milliers d'abonnés par site.
+- **Échelle** : le gossip complet ne tient pas à 100 000 pairs ; une recherche par site (DHT) sera nécessaire.
 
-**Autre limite : NAT.** En v0.1, un pair derrière une box est souvent injoignable.
+## 12. Couverture
 
-## 11. Couverture
+100 000 pairs × 10 places = 1 000 000 de places : 1 000 000 de sites avec un détenteur chacun, environ 333 000 avec 3. Ce sont des **plafonds** : beaucoup d'utilisateurs choisiront les mêmes sites.
 
-100 000 pairs × 10 places = 1 000 000 de places.
+## 13. Tests prévus
 
-| Copies par site | Sites distincts, au maximum |
-|---|---|
-| 1 | 1 000 000 |
-| 3 | environ 333 000 |
-
-Ce sont des **plafonds**. Les utilisateurs choisissent leurs sites, et beaucoup choisiront les mêmes : la couverture réelle sera inférieure. Le gossip complet de la v0.1 ne tient pas non plus à 100 000 pairs ; une recherche par site (DHT) sera nécessaire.
-
-## 12. Tests prévus
-
-- **Unitaires** : sélection, rang, délai, adoption, déterminisme.
-- **Intégration (10 pairs)** : un site sans copie est crawlé par ses désignés ; un site à 1 000 abonnés est crawlé par **3 pairs seulement**, les autres téléchargent. Le brief disait « par personne », mais le site ne serait alors plus jamais rafraîchi.
+- **Unitaires** : sélection, rang, délai, adoption, déterminisme, motifs d'injection.
+- **Intégration (10 pairs)** : un site indisponible est adopté ; un site disponible ne l'est pas ; un site à 1 000 abonnés est crawlé par 3 pairs.
 - **Adversariaux** : une ligne par ligne du tableau du § 10.
 - **Performance** : temps de décision sur 100 000 sites simulés, mesuré et publié.

@@ -33,27 +33,27 @@ Avant d'écrire une seule ligne de code :
 
 Une IA locale est un **cerveau dans un bocal** : elle raisonne mais ne sait rien du monde. Elle n'a pas le web, elle ne peut pas lire le journal de ce matin, ni vérifier un chiffre, ni citer une source.
 
-**MARWEB lui donne le web. Sur disque. En JSON propre. À coût cloud zéro.**
+**MARWEB lui donne le web. Sur disque. En données propres. À coût cloud zéro.**
 
 Le mécanisme :
 
 1. Un utilisateur donne une **URL de sitemap** (`lemonde.fr/sitemap.xml`)
-2. Le **crawler** fait un BFS sur le sitemap, crawle le site, nettoie, formate en JSON
-3. Le résultat est stocké localement dans un fichier **`.marweb`** (conteneur binaire ZIP, JSON, hashes, checkpoints, Merkle tree)
+2. Le **crawler** fait un BFS sur le sitemap, crawle le site, nettoie et structure les pages
+3. Le résultat est stocké localement dans un fichier **`.marweb`** (conteneur binaire : ZIP, CBOR, hashes, checkpoints, Merkle tree)
 4. Un **cycle de 24h** rafraîchit : `lastmod` du sitemap et requêtes HTTP conditionnelles détectent les changements ; Merkle et diffs évitent de rééchanger l'inchangé entre pairs
 5. Un **réseau P2P** distribue les fichiers entre pairs
 6. Chaque pair héberge **10 URLs max** (10 sitemaps = 10 sites)
 7. Le **crawl intelligent** désigne 3 pairs par site pour le crawler ; les autres téléchargent chez eux
 
-**Couverture (plafonds) :** 100 000 pairs × 10 sites = 1 000 000 de sites à une copie, environ 333 000 à 3 copies. Ne promets jamais 1 million à 3 copies. Disque : ~10 Mo par pair en mode minimal, ~150 Mo en mode étendu (estimations). Coût : 0 €.
+**Couverture (plafonds) :** 100 000 pairs × 10 sites = 1 000 000 de sites à une copie, environ 333 000 avec 3 détenteurs par site. Ne promets jamais 1 million avec 3. Disque : ~10 Mo par pair en mode minimal, ~175 Mo en mode étendu (17 Mo mesurés par site de 5 000 pages). Coût : 0 €.
 
 ---
 
 ## Le format `.marweb`
 
-La spécification qui fait foi est **`docs/PROTOCOL.md`**. En bref :
+La spécification qui fait foi est **`docs/PROTOCOL.md`** (implémentée). En bref :
 
-- un ZIP par site : `manifest.json`, `checkpoints/<site>.jsonl`, `pages/<contentHash>.json`, `diffs/<seq>.json` ;
+- en-tête `MARWEB\0\x01`, puis un ZIP strict par site, structures en **CBOR déterministe** ;
 - checkpoints chaînés et signés Ed25519 ; arbre de Merkle **par paniers** pour comparer deux copies ;
 - **texte seul** en v0.1 ; `media` existe et reste vide.
 
@@ -63,15 +63,14 @@ Merkle compare des copies entre pairs. Il ne détecte pas un changement sur le s
 
 ## Le crawl intelligent — décisions prises
 
-La référence est **`docs/CRAWLER.md`**. Décisions acceptées le 29 décembre 2026 :
+La référence est **`docs/CRAWLER.md`**. Décisions du 29 décembre 2026 :
 
 - tirage déterministe (site, pair, semaine) : **3 désignés** par site, les autres téléchargent ;
-- une copie ne compte que si le pair la prouve (page au hasard + preuve Merkle) ; les comptages annoncés sont ignorés ;
-- comparaison des copies et revérification de quelques pages à la source ;
-- **5 000 pages** par site par défaut, réglable ; l'utilisateur choisit ses sites ; les places libres vont aux sites peu copiés s'il l'accepte ;
-- gossip simple, pas de DHT en v0.1 ; limites NAT et Sybil documentées.
-
-À valider : adoption limitée à une liste approuvée, partage désactivé par défaut.
+- **Sybils acceptés par design** : on ne compte jamais des pairs, on vérifie la disponibilité et l'intégrité des URL ;
+- page au hasard + preuve Merkle + contrôle à la source ;
+- **5 000 pages** par site par défaut ; l'utilisateur choisit ses sites ;
+- adoption désactivée par défaut, limitée à une liste approuvée ; partage désactivé par défaut ;
+- gossip simple, pas de DHT en v0.1 ; limite NAT documentée.
 
 ---
 
@@ -91,11 +90,9 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 
 ## Le fichier `.marweb` est destiné aux machines
 
-- Conteneur binaire ZIP, lu directement par l'IA locale.
-- En usage normal, personne ne l'extrait à la main.
-- Ce n'est **pas** un chiffrement : n'importe qui peut l'ouvrir.
-- Qui extrait et republie le contenu en répond. Cela n'exonère pas celui qui le partage sur le réseau.
-- N'écris nulle part que la responsabilité de l'utilisateur est nulle.
+- Conteneur binaire, lu directement par l'IA locale. Ce n'est pas un chiffrement.
+- Formulation à respecter dans toute la documentation : « MARWEB refuse de crawler derrière une authentification, derrière les paywalls qu'il sait détecter, et contre robots.txt ou TDMRep. Il cherche à détecter et retirer les tentatives d'injection de prompt. Il ne garantit rien. Ce que l'utilisateur fait avec le protocole est hors protocole. »
+- N'écris jamais que le protocole garantit la légalité.
 
 ---
 
@@ -120,20 +117,20 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 
 ### Priorité 1 — Le format `.marweb`
 
-- [ ] Écrire `src/format.ts` : lecture/écriture/vérification du conteneur
-- [ ] Manifest avec `globalHash`, `merkleRoot`, `pages`, `media`
-- [ ] Checkpoints chaînés (hash précédent + contenu)
-- [ ] Merkle tree des pages
-- [ ] Diffs entre cycles
-- [ ] Signature Ed25519 (`node:crypto`)
-- [ ] Tests : round-trip, corruption, malleability
+- [x] Écrire `src/format.ts` : lecture/écriture/vérification du conteneur
+- [x] Manifest avec `globalHash`, `merkleRoot`, `pages`, `media`
+- [x] Checkpoints chaînés (hash précédent + contenu)
+- [x] Merkle tree des pages
+- [x] Diffs entre cycles
+- [x] Signature Ed25519 (`node:crypto`)
+- [x] Tests : round-trip, corruption, malleability
 
 ### Priorité 2 — Le crawler
 
 - [ ] `src/crawler.ts` : BFS sur sitemap (sitemap index → sitemaps → URLs)
 - [ ] Nettoyage HTML (extraire le texte, retirer pub/nav/script)
-- [ ] Détection prompt injection (texte caché, faux boutons, instructions)
-- [ ] Formatage en JSON propre
+- [ ] Retrait des injections (texte caché, faux boutons, motifs ancrés ; `docs/CRAWLER.md`, § 5)
+- [ ] Structuration en blocs de texte (`docs/PROTOCOL.md`, § 4)
 - [ ] Sélection déterministe jusqu'au plafond de pages
 - [ ] Respecter robots.txt, rate limits, retries
 - [ ] Tests : sitemap simple, sitemap index, site protégé, site avec injection
@@ -141,7 +138,7 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 ### Priorité 3 — Le crawl intelligent
 
 - [ ] `src/decision.ts` : tirage des désignés, délais, adoption
-- [ ] Comptage des copies **vérifiées** (jamais les chiffres annoncés)
+- [ ] Disponibilité des URL vérifiées (jamais de comptage de pairs)
 - [ ] Anti-manipulation
 - [ ] Documentation dans `docs/CRAWLER.md`
 - [ ] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 12)
@@ -150,7 +147,7 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 
 - [ ] `src/p2p.ts` : découverte, serve/request
 - [ ] Découverte par gossip simple, sans DHT en v0.1 ; limite NAT documentée
-- [ ] Comptage des copies (pour le crawl intelligent)
+- [ ] Disponibilité des URL (pour le crawl intelligent)
 - [ ] Gestion : conflits, versions, manquants
 - [ ] Documentation dans `docs/P2P.md`
 - [ ] Tests : 2 pairs, 10 pairs, 100 pairs simulés
@@ -187,7 +184,7 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 3. **Distribué, pas central.**
 4. **Lisible par machine, pas par humain** (le `.marweb` est binaire).
 5. **Le pair décide de son propre budget** (10 URLs).
-6. **Celui qui extrait et republie en répond** (et le partage a ses propres risques).
+6. **Ce que l'utilisateur fait avec le protocole est hors protocole.**
 7. **Le web est public, ouvert, lisible.** Ton IA le lit pour toi.
 8. **robots.txt, rate limits, pas de contenu privé.**
 
