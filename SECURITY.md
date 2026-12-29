@@ -1,6 +1,6 @@
 # Sécurité
 
-Aucune version n'est publiée. Seul le format `.marweb` est codé.
+Aucune version n'est publiée. Le format `.marweb` et le crawler sont codés.
 
 ## Signaler une faille
 Utilisez le signalement privé de GitHub (onglet Security) ou contactez l'auteur avant toute publication.

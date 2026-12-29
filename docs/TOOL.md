@@ -91,7 +91,7 @@ Le format v1 garde `lastmod` et `fetchedAt`, pas la date de publication. Sans el
 - SQLite FTS5 par `node:sqlite`, inclus dans Node : aucune dépendance.
 - Essayé sur Node 22.24 : « resultats » trouve « résultats » ; « election » ne trouve pas « élections ». On cherche donc par préfixe les mots de 4 lettres ou plus.
 - L'index (`index.db`) est dérivé : on peut l'effacer, il se reconstruit depuis les `.marweb`.
-- `node:sqlite` s'utilise sans option à partir de Node 22.13 (encore expérimental en 22 : Node affiche un avertissement). Le projet annonce 22.5. La version minimale qui inclut FTS5 reste à vérifier en CI.
+- `node:sqlite` s'utilise sans option à partir de Node 22.13 (encore expérimental en 22 : Node affiche un avertissement). Le projet demande 22.13. La version minimale qui inclut FTS5 reste à vérifier en CI.
 - Limite : recherche par mots. Ni synonymes ni sens. Une recherche sémantique demanderait un modèle d'embeddings ; plus tard.
 
 ## 7. Découverte, routage, cache

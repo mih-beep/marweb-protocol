@@ -1,22 +1,87 @@
 # MARWEB
 
-**Le web pour les systèmes informatiques et les IA locales : nettoyé, distribué, hébergé chez vous.**
+**Le web pour les systèmes informatiques et les IA locales : nettoyé, distribué, hébergé chez toi.**
 
 [English](README.md)
 
-MARWEB est une extension de [MAR](https://github.com/mih-beep/mar-protocol) : même auteur, même philosophie, protocole séparé, licence MIT.
+MARWEB est une extension de [MAR](https://github.com/mih-beep/mar-protocol) : même auteur, même philosophie (ce qu'on croyait devoir être dans le cloud n'en a pas besoin), protocole séparé. MAR garde le passé d'une conversation ; MARWEB doit apporter le présent du monde.
 
-**Statut : pré-alpha. Le format `.marweb` et le crawler sont codés et testés ; la recherche, l'API, l'interface web, le cycle 24 h et le pair à pair ne sont pas écrits.**
+Une IA locale raisonne bien mais ne sait rien de ce qui s'est passé après son entraînement. MARWEB lui met des sites web sur ton disque.
 
-Node 22.13 ou plus.
+```
+URL de sitemap → crawl → nettoyage → fichier .marweb signé → recherche locale → ton IA → pairs
+```
+
+## État
+
+**Pré-alpha.**
+
+| Élément | État |
+|---|---|
+| Format `.marweb` (lire, écrire, vérifier) | codé, testé |
+| Crawler (sitemap → copie signée) | codé, testé sur un faux site seulement |
+| Recherche et API locale | conçues ([TOOL.md](docs/TOOL.md)) |
+| Interface web | conçue ([WEB_UI.md](docs/WEB_UI.md)) |
+| Mise à jour quotidienne, MCP, pair à pair | spécifiés, pas codés |
+
+## Le geste
+
+Tu colles une URL de sitemap. C'est tout.
+
+Aujourd'hui, c'est une commande (Node 22.13 ou plus) :
 
 ```bash
 npm install
-npm test
-npm run crawl -- https://adresse-du-site.example --max 100
+npm run crawl -- https://adresse-du-site.example/sitemap.xml --max 100
 ```
 
-Les copies vont dans `~/.marweb` (variable `MARWEB_HOME`). Ctrl-C arrête proprement ; la même commande reprend.
+L'adresse d'un site marche aussi. Sans `--max`, jusqu'à 5 000 pages, les plus récentes d'abord. La copie va dans `~/.marweb` (variable `MARWEB_HOME`). Ctrl-C arrête proprement ; la même commande reprend. Le champ unique dans un navigateur viendra avec l'interface web.
 
-- [Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Cadre légal](docs/LEGAL.md) · [Sécurité](SECURITY.md)
-- Validés, pas encore codés : [API locale](docs/TOOL.md) · [Interface web](docs/WEB_UI.md) · [Anonymat](docs/ANONYMITY.md)
+## Ce que MARWEB refuse
+
+| Refus | Ce qu'il cherche | Effet |
+|---|---|---|
+| Authentification | 401, 403, page de connexion | non stocké |
+| Contenu payant | 402, `isAccessibleForFree: false`, marques de paywall connues | non stocké |
+| `robots.txt` | lu avant toute page | les URL interdites ne sont jamais demandées |
+| Réservation de fouille de textes (TDMRep) | tout signal de réservation | non stocké |
+| Injection de prompt | motifs connus | il cherche à les détecter et à les retirer |
+| Contenu actif | scripts | jamais exécutés ; seul le texte est gardé |
+
+Aucune option ne permet de passer outre un refus. MARWEB ne garantit rien au-delà. Ce que l'utilisateur fait avec le protocole est hors protocole.
+
+MARWEB ne lit donc que le web ouvert : les sites qui acceptent les robots et publient un sitemap. Beaucoup de grands éditeurs refusent l'accès automatique. Aucune liste de sites qui marchent n'est annoncée avant de vrais crawls.
+
+Quand la recherche existera, elle ne lira que tes copies. Si la réponse n'y est pas, elle le dira : pas de repli silencieux, pas d'appel en ligne.
+
+## Le réseau prévu
+
+- Chaque pair garde **10 sites** au maximum.
+- Disque, pour 10 sites : environ 10 Mo à 300 pages par site, environ 175 Mo à 5 000 (17 Mo par site, mesuré sur des pages de test de 6 000 caractères).
+- Plafond de couverture : 100 000 pairs × 10 sites = 1 000 000 d'emplacements, soit environ 333 000 sites distincts avec 3 copies de chacun.
+- Les sites peu copiés passent en premier.
+- Une mise à jour quotidienne qui ne réécrit que ce qui a changé.
+- Le partage et l'adoption sont **désactivés par défaut**. Quand tu partages, les pairs voient ton adresse IP : [ANONYMITY.md](docs/ANONYMITY.md).
+
+## Le fichier
+
+Un `.marweb` est un conteneur binaire fait pour les machines : du CBOR déterministe dans un sous-ensemble strict de ZIP, magic bytes `MARWEB\x00\x01`. Il n'est ni chiffré ni obfusqué ; le format est [documenté](docs/PROTOCOL.md). Sa signature Ed25519 montre quelle clé l'a produit et qu'il n'a pas changé depuis. Elle ne montre pas que le contenu est vrai.
+
+## La pile
+
+```
+Couche 4   L'IA locale        Ollama, llama.cpp, vLLM
+Couche 3   La connaissance    MARWEB : des sites sur disque
+Couche 2   La mémoire         MAR : le passé, scellé
+Couche 1   Le moteur          le modèle, qui raisonne
+```
+
+Pas d'abonnement, pas de facture à la requête. Ni le protocole ni son auteur n'en tirent d'argent.
+
+## Aller plus loin
+
+[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Cadre légal](docs/LEGAL.md) · [Sécurité](SECURITY.md). Ceci n'est pas un avis juridique.
+
+## Licence
+
+MIT

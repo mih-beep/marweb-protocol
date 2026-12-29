@@ -105,7 +105,7 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 ## Style et conventions (calqués sur MAR)
 
 - **TypeScript strict**
-- **Node.js 22.5+**
+- **Node.js 22.13+**
 - **ESLint + Prettier**
 - **Tests : `node:test`** (comme MAR)
 - **Aucune dépendance externe si possible** (MAR n'a que `diff` comme dépendance runtime)
