@@ -553,6 +553,32 @@ function read(bytes: Uint8Array): Marweb {
   return { manifest, checkpoints, pages, diffs };
 }
 
+/**
+ * Checks a page index and its signed history without the pages: what a peer
+ * shows before anything is downloaded from it.
+ */
+export function readIndex(manifestBytes: Uint8Array, historyBytes: Uint8Array): { manifest: Manifest; head: Checkpoint } {
+  try {
+    if (manifestBytes.length > MAX_MANIFEST_BYTES || historyBytes.length > MAX_ENTRY_BYTES) {
+      throw new MarwebError('index is too large');
+    }
+    const m = record(decode(manifestBytes), MANIFEST_KEYS, 'manifest');
+    need(m.format === 'MARWEB' && m.formatVersion === FORMAT_VERSION, 'unknown format');
+    need(typeof m.sitemapUrl === 'string' && normalizeSitemapUrl(m.sitemapUrl) === m.sitemapUrl, 'sitemap URL');
+    need(m.site === new URL(m.sitemapUrl).hostname, 'site name');
+    const index = readPages(m.pages, m.site);
+    need(merkleRoot(index) === m.merkleRoot, 'Merkle root mismatch');
+    const head = readCheckpoints(Buffer.from(historyBytes), m.sitemapUrl).at(-1)!;
+    need(m.head === head.hash, 'head mismatch');
+    need(head.merkleRoot === m.merkleRoot && head.pageCount === index.length, 'head does not describe these pages');
+    need(head.indexHash === indexHashOf(index), 'page index does not match the signed head');
+    return { manifest: m as unknown as Manifest, head };
+  } catch (error) {
+    if (error instanceof CborError) throw new MarwebError(`invalid index: ${error.message}`);
+    throw error;
+  }
+}
+
 // --- page proofs, used by peers to check each other ----------------------------------------------------------------------
 
 export const provePage = (file: Marweb, url: string): InclusionProof => proveInclusion(file.manifest.pages, url);

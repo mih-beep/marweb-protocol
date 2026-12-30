@@ -36,3 +36,9 @@ export { bucketOf, bucketRoots, differingBuckets, merkleRoot } from './merkle.js
 export type { InclusionProof, Leaf, ProofStep } from './merkle.js';
 export { generateKeys, peerIdOf, publicKeyOf } from './signature.js';
 export type { KeyPair } from './signature.js';
+export * from './decision.js';
+export { announceSite, readAnnouncement } from './announce.js';
+export type { SiteAnnouncement } from './announce.js';
+export { divergentUrls, holderOf, RECHECK_LIMIT, shareOnSource, sourceCheck, verifyHolder } from './verify-copy.js';
+export type { Holder, SourceCheck, Verdict } from './verify-copy.js';
+export { readIndex } from './format.js';
