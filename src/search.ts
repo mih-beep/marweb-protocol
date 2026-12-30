@@ -2,8 +2,12 @@
  * Full-text search over the local copies, with SQLite FTS5 (part of Node). The
  * index is derived from the .marweb files: deleting it loses nothing. A query
  * never leaves this process. See docs/TOOL.md.
+ *
+ * The text is stored once, compressed; the full-text table keeps only its index
+ * (contentless), which divides the size on disk by about three.
  */
 import { DatabaseSync } from 'node:sqlite';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { encodePage, type Block, type PageContent } from './format.js';
 import { toUtc } from './sitemap.js';
 
@@ -118,8 +122,11 @@ interface Row {
   signedBy: string | null;
   flags: string;
   lang: string;
-  blocks: string;
+  blocks: Uint8Array;
 }
+
+const pack = (blocks: readonly Block[]): Buffer => deflateRawSync(JSON.stringify(blocks));
+const unpack = (stored: Uint8Array): Block[] => JSON.parse(inflateRawSync(stored).toString('utf8')) as Block[];
 
 const record = (row: Row): PageRecord => ({
   url: row.url,
@@ -138,15 +145,18 @@ export class SearchIndex {
 
   constructor(file = ':memory:') {
     this.db = new DatabaseSync(file);
+    // secure_delete: a page taken off the index is overwritten, not only unlinked.
     this.db.exec(`
+      PRAGMA secure_delete = ON;
       CREATE TABLE IF NOT EXISTS pages (
         id INTEGER PRIMARY KEY, sitemap TEXT NOT NULL, site TEXT NOT NULL, url TEXT NOT NULL,
         title TEXT NOT NULL, hash TEXT NOT NULL, date TEXT NOT NULL, dateKind TEXT NOT NULL,
-        fetchedAt TEXT NOT NULL, signedBy TEXT, flags TEXT NOT NULL, lang TEXT NOT NULL, blocks TEXT NOT NULL,
+        fetchedAt TEXT NOT NULL, signedBy TEXT, flags TEXT NOT NULL, lang TEXT NOT NULL, blocks BLOB NOT NULL,
         UNIQUE (sitemap, url));
       CREATE INDEX IF NOT EXISTS pages_by_site ON pages (site, date);
       CREATE INDEX IF NOT EXISTS pages_by_hash ON pages (hash);
-      CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5 (title, body, tokenize = "unicode61 remove_diacritics 2");
+      CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5 (
+        title, body, content = '', contentless_delete = 1, tokenize = "unicode61 remove_diacritics 2");
       CREATE TABLE IF NOT EXISTS copies (sitemap TEXT PRIMARY KEY, stamp TEXT NOT NULL);
     `);
   }
@@ -173,7 +183,7 @@ export class SearchIndex {
       )
       .run(
         sitemapUrl, bareHost(new URL(sitemapUrl).hostname), page.url, page.title, hash, date, dateKind, page.fetchedAt,
-        signedBy, JSON.stringify(page.flags ?? []), page.lang, JSON.stringify(page.blocks),
+        signedBy, JSON.stringify(page.flags ?? []), page.lang, pack(page.blocks),
       );
     this.db
       .prepare('INSERT INTO fts (rowid, title, body) VALUES (?, ?, ?)')
@@ -208,6 +218,8 @@ export class SearchIndex {
 
   remove(sitemapUrl: string): void {
     this.transaction(() => this.clear(sitemapUrl));
+    // Merging the segments drops the words of the removed pages from the file.
+    this.db.exec("INSERT INTO fts (fts) VALUES ('optimize')");
   }
 
   /** Which version of the copy is indexed. */
@@ -250,7 +262,7 @@ export class SearchIndex {
 
     const sources: Source[] = [];
     for (const row of rows) {
-      for (const passage of passages(JSON.parse(row.blocks) as Block[], wanted)) {
+      for (const passage of passages(unpack(row.blocks), wanted)) {
         if (sources.length === limit) return sources;
         sources.push({ ...record(row), passage });
       }
@@ -261,7 +273,7 @@ export class SearchIndex {
   /** A whole page, by the hash of its content. */
   page(hash: string): (PageRecord & PageContent) | null {
     const row = this.db.prepare('SELECT * FROM pages WHERE hash = ? LIMIT 1').get(hash) as unknown as Row | undefined;
-    return row ? { ...record(row), lang: row.lang, blocks: JSON.parse(row.blocks) as Block[] } : null;
+    return row ? { ...record(row), lang: row.lang, blocks: unpack(row.blocks) } : null;
   }
 
   close(): void {
