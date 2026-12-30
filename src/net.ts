@@ -60,6 +60,8 @@ export interface Reply {
 export interface GetOptions {
   maxBytes: number;
   accept?: string;
+  /** Extra request headers, such as conditional ones. */
+  headers?: Record<string, string>;
   /** Returns a reason to refuse following a redirect, or null. */
   refuseRedirect?: (to: URL) => string | null | Promise<string | null>;
 }
@@ -174,6 +176,7 @@ export function createClient(options: ClientOptions = {}): Client {
           'user-agent': USER_AGENT,
           accept: request.accept ?? '*/*',
           'accept-encoding': 'gzip, br',
+          ...request.headers,
         },
       });
       const timer = setTimeout(() => abort(new FetchError('timeout', `no answer in ${timeout} ms`)), timeout);

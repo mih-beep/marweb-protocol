@@ -3,6 +3,7 @@
  * one by one and keeps only what may be kept. See docs/CRAWLER.md.
  */
 import { CLEANER_VERSION, extract } from './extract.js';
+import { sha256 } from './hash.js';
 import { encodePage, MarwebError, MAX_PAGES, normalizeSitemapUrl, type PageInput } from './format.js';
 import { createClient, FetchError, type Client, type ClientOptions, type Reply } from './net.js';
 import { ALLOW_ALL, parseRobots, parseTdmrep, tdmReserves, type Robots, type TdmRule } from './rules.js';
@@ -70,6 +71,12 @@ export interface CrawlOptions {
   openJournal?: (sitemapUrl: string) => Journal;
   onPlan?: (plan: Plan) => void;
   onProgress?: (progress: Progress) => void;
+  /** Called for every page that is kept. */
+  onPage?: (sitemapUrl: string, page: PageInput) => void;
+  /** Pages of the copy already held: the crawl then refreshes it instead of reading everything again. */
+  previous?: (sitemapUrl: string) => Map<string, PageInput> | null;
+  /** Accept a sitemap that lost more than half of its pages since the last cycle. */
+  acceptShrink?: boolean;
   now?: () => Date;
 }
 
@@ -80,17 +87,21 @@ export interface CrawlResult {
   found: number;
   selected: number;
   /** Null when every selected page was handled. */
-  stopped: null | 'aborted' | 'blocked' | 'rate-limited';
+  stopped: null | 'aborted' | 'blocked' | 'rate-limited' | 'shrunk';
 }
 
-interface Origin {
+export interface Origin {
   robots: Robots;
   tdm: TdmRule[];
 }
 
+/** Every page is read again at least once a month, whatever the sitemap says. */
+export const dueForReview = (url: string, now: Date): boolean =>
+  Number.parseInt(sha256(url).slice(0, 8), 16) % 30 === Math.floor(now.getTime() / 86_400_000) % 30;
+
 const LOGIN = /\/(log[-_]?in|sign[-_]?in|connexion|se[-_]connecter|auth|authenticate|account\/login|sso)(\/|\.|$)/i;
 
-function toInputUrl(input: string): URL {
+export function toInputUrl(input: string): URL {
   const text = input.trim();
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
@@ -162,10 +173,16 @@ export function decodeHtml(body: Buffer, contentType: string): string {
   }
 }
 
-export async function crawl(input: string, options: CrawlOptions = {}): Promise<CrawlResult> {
-  const limit = Math.min(options.maxPages ?? DEFAULT_PAGES, MAX_PAGES);
-  const now = options.now ?? (() => new Date());
-  const client = createClient({ ...options.network, signal: options.signal });
+export interface Reader {
+  originOf(url: URL): Promise<Origin>;
+  /** Why this URL may not be requested, or null. */
+  refusalFor(url: URL): Promise<'robots' | 'tdm' | null>;
+  /** Reads one page under every rule. `held` is the copy of it from the last cycle. */
+  fetchPage(entry: SitemapEntry, held?: PageInput): Promise<PageInput | SkipReason | 'rate-limited'>;
+}
+
+/** Everything that decides whether a page may be read and kept. Also used to check what peers send. */
+export function createReader(client: Client, now: () => Date = () => new Date()): Reader {
   const origins = new Map<string, Promise<Origin>>();
   const originOf = (url: URL): Promise<Origin> => {
     let known = origins.get(url.origin);
@@ -173,7 +190,6 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
     return known;
   };
 
-  /** Why this URL may not be requested, or null. */
   const refusalFor = async (url: URL): Promise<'robots' | 'tdm' | null> => {
     try {
       const { robots, tdm } = await originOf(url);
@@ -184,6 +200,80 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       return error.reason === 'tdm' ? 'tdm' : 'robots';
     }
   };
+
+  async function fetchPage(entry: SitemapEntry, held?: PageInput): Promise<PageInput | SkipReason | 'rate-limited'> {
+    const url = new URL(entry.url);
+    const forbidden = await refusalFor(url);
+    if (forbidden !== null) return forbidden;
+    let reply: Reply;
+    try {
+      reply = await client.get(entry.url, {
+        maxBytes: MAX_PAGE_BYTES,
+        accept: 'text/html,application/xhtml+xml',
+        headers: {
+          ...(held?.etag ? { 'if-none-match': held.etag } : {}),
+          ...(held?.httpLastModified ? { 'if-modified-since': held.httpLastModified } : {}),
+        },
+        refuseRedirect: async (to) => {
+          if (LOGIN.test(to.pathname)) return 'auth';
+          return sameHost(to.hostname, url.hostname) ? refusalFor(to) : 'redirect';
+        },
+      });
+    } catch (error) {
+      if (!(error instanceof FetchError) || error.reason === 'aborted') throw error;
+      if (error.reason === 'redirect') return (error.detail as SkipReason | undefined) ?? 'redirect';
+      if (error.reason === 'too-large') return 'too-large';
+      if (error.reason === 'blocked-address') return 'blocked-address';
+      return 'network';
+    }
+    if (reply.status === 429) return 'rate-limited';
+    if (reply.status === 304 && held) return { ...held, lastmod: entry.lastmod };
+    if (reply.status === 401 || reply.status === 403) return 'auth';
+    if (reply.status === 402) return 'paywall';
+    if (reply.status === 404 || reply.status === 410) return 'gone';
+    if (reply.status !== 200) return 'http-error';
+    if (String(reply.headers['tdm-reservation'] ?? '').trim() === '1') return 'tdm';
+    const type = reply.headers['content-type'] ?? '';
+    if (!/^\s*(text\/html|application\/xhtml\+xml)/i.test(type)) return 'not-html';
+
+    const content = extract(decodeHtml(reply.body, type));
+    if (content.tdmReserved) return 'tdm';
+    if (content.paywall) return 'paywall';
+    const length = content.blocks.reduce((sum, [, text]) => sum + text.length, 0);
+    if (content.passwordForm && length < 200) return 'auth';
+    if (content.blocks.length === 0) return 'empty';
+
+    const header = (value: string | undefined, max: number): string | null =>
+      value !== undefined && value.length <= max && /^[\x20-\x7e]*$/.test(value) ? value : null;
+    const page: PageInput = {
+      url: entry.url,
+      title: content.title,
+      lang: content.lang,
+      blocks: content.blocks,
+      fetchedAt: now().toISOString(),
+      published: content.published ?? entry.published,
+      lastmod: entry.lastmod,
+      etag: header(reply.headers.etag, 200),
+      httpLastModified: header(reply.headers['last-modified'], 40),
+      flags: content.flags,
+    };
+    try {
+      encodePage(page); // size and shape, before it is kept
+    } catch (error) {
+      if (error instanceof MarwebError) return 'too-large';
+      throw error;
+    }
+    return page;
+  }
+
+  return { originOf, refusalFor, fetchPage };
+}
+
+export async function crawl(input: string, options: CrawlOptions = {}): Promise<CrawlResult> {
+  const limit = Math.min(options.maxPages ?? DEFAULT_PAGES, MAX_PAGES);
+  const now = options.now ?? (() => new Date());
+  const client = createClient({ ...options.network, signal: options.signal });
+  const { originOf, refusalFor, fetchPage } = createReader(client, now);
 
   /** Fetches a sitemap file, under the same rules as any page. Returns where it really is. */
   const loadSitemap = async (address: string): Promise<{ url: string; body: Buffer }> => {
@@ -250,66 +340,6 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
 
   const result: CrawlResult = { sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, stopped: null };
 
-  async function fetchPage(entry: SitemapEntry): Promise<PageInput | SkipReason | 'rate-limited'> {
-    const url = new URL(entry.url);
-    const forbidden = await refusalFor(url);
-    if (forbidden !== null) return forbidden;
-    let reply: Reply;
-    try {
-      reply = await client.get(entry.url, {
-        maxBytes: MAX_PAGE_BYTES,
-        accept: 'text/html,application/xhtml+xml',
-        refuseRedirect: async (to) => {
-          if (LOGIN.test(to.pathname)) return 'auth';
-          return sameHost(to.hostname, url.hostname) ? refusalFor(to) : 'redirect';
-        },
-      });
-    } catch (error) {
-      if (!(error instanceof FetchError) || error.reason === 'aborted') throw error;
-      if (error.reason === 'redirect') return (error.detail as SkipReason | undefined) ?? 'redirect';
-      if (error.reason === 'too-large') return 'too-large';
-      if (error.reason === 'blocked-address') return 'blocked-address';
-      return 'network';
-    }
-    if (reply.status === 429) return 'rate-limited';
-    if (reply.status === 401 || reply.status === 403) return 'auth';
-    if (reply.status === 402) return 'paywall';
-    if (reply.status === 404 || reply.status === 410) return 'gone';
-    if (reply.status !== 200) return 'http-error';
-    if (String(reply.headers['tdm-reservation'] ?? '').trim() === '1') return 'tdm';
-    const type = reply.headers['content-type'] ?? '';
-    if (!/^\s*(text\/html|application\/xhtml\+xml)/i.test(type)) return 'not-html';
-
-    const content = extract(decodeHtml(reply.body, type));
-    if (content.tdmReserved) return 'tdm';
-    if (content.paywall) return 'paywall';
-    const length = content.blocks.reduce((sum, [, text]) => sum + text.length, 0);
-    if (content.passwordForm && length < 200) return 'auth';
-    if (content.blocks.length === 0) return 'empty';
-
-    const header = (value: string | undefined, max: number): string | null =>
-      value !== undefined && value.length <= max && /^[\x20-\x7e]*$/.test(value) ? value : null;
-    const page: PageInput = {
-      url: entry.url,
-      title: content.title,
-      lang: content.lang,
-      blocks: content.blocks,
-      fetchedAt: now().toISOString(),
-      published: content.published ?? entry.published,
-      lastmod: entry.lastmod,
-      etag: header(reply.headers.etag, 200),
-      httpLastModified: header(reply.headers['last-modified'], 40),
-      flags: content.flags,
-    };
-    try {
-      encodePage(page); // size and shape, before it is kept
-    } catch (error) {
-      if (error instanceof MarwebError) return 'too-large';
-      throw error;
-    }
-    return page;
-  }
-
   try {
     const address = toInputUrl(input);
     result.sitemapUrl = normalizeSitemapUrl(await findSitemap(address));
@@ -325,6 +355,12 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       selected: result.selected,
       delayMs: Math.max(options.network?.minDelayMs ?? 1000, (robots.crawlDelay ?? 0) * 1000),
     });
+    const held = options.previous?.(result.sitemapUrl) ?? null;
+    // A sitemap that suddenly lost most of its pages is more likely broken than emptied: wait a cycle.
+    if (held && !options.acceptShrink && collected.entries.length < Math.min(held.size, limit) / 2) {
+      result.stopped = 'shrunk';
+      return result;
+    }
     const journal = options.openJournal?.(result.sitemapUrl);
 
     let refusals = 0;
@@ -334,13 +370,20 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
         break;
       }
       let outcome: PageInput | SkipReason | 'rate-limited';
+      let failed = false;
       const known = journal?.get(entry.url);
+      const previous = held?.get(entry.url);
       if (known && known.lastmod === entry.lastmod) {
         // The rules may have changed since the page was fetched.
         outcome = (await refusalFor(new URL(entry.url))) ?? known.page ?? known.skip ?? 'empty';
+      } else if (previous && entry.lastmod !== null && previous.lastmod === entry.lastmod && !dueForReview(entry.url, now())) {
+        outcome = (await refusalFor(new URL(entry.url))) ?? previous;
       } else {
-        outcome = await fetchPage(entry);
-        if (typeof outcome !== 'string') journal?.add({ url: entry.url, lastmod: entry.lastmod, page: outcome });
+        outcome = await fetchPage(entry, previous);
+        failed = outcome === 'auth' || outcome === 'http-error' || outcome === 'network';
+        // A passing failure is not a deletion.
+        if (previous && (outcome === 'network' || outcome === 'http-error')) outcome = previous;
+        else if (typeof outcome !== 'string') journal?.add({ url: entry.url, lastmod: entry.lastmod, page: outcome });
         else if (outcome !== 'rate-limited' && DEFINITIVE.has(outcome)) {
           journal?.add({ url: entry.url, lastmod: entry.lastmod, skip: outcome });
         }
@@ -351,11 +394,12 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       }
       if (typeof outcome === 'string') {
         result.skipped[outcome] = (result.skipped[outcome] ?? 0) + 1;
-        if (outcome === 'auth' || outcome === 'http-error' || outcome === 'network') refusals++;
       } else {
         result.pages.push(outcome);
-        refusals = 0;
+        options.onPage?.(result.sitemapUrl, outcome);
       }
+      if (failed) refusals++;
+      else if (typeof outcome !== 'string') refusals = 0;
       options.onProgress?.({ done: index + 1, total: selected.length, kept: result.pages.length });
       if (refusals >= (result.pages.length === 0 ? STOP_AFTER_REFUSALS.atStart : STOP_AFTER_REFUSALS.later)) {
         result.stopped = 'blocked';

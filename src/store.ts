@@ -3,13 +3,13 @@
  * a crawl in progress. Nothing here ever leaves the machine by itself.
  */
 import {
-  appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync,
+  appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { CrawlResult, Journal, JournalEntry } from './crawler.js';
 import { CLEANER_VERSION } from './extract.js';
-import { createMarweb, siteIdOf } from './format.js';
+import { createMarweb, readMarweb, siteIdOf, type Marweb, type PageInput } from './format.js';
 import { generateKeys } from './signature.js';
 
 const JOURNAL_LIFETIME_MS = 24 * 3600 * 1000;
@@ -94,4 +94,60 @@ export function saveCrawl(dir: string, result: CrawlResult, now = new Date()): S
   renameSync(`${file}.tmp`, file);
   rmSync(journalFile(dir, result.sitemapUrl), { force: true });
   return { file, bytes: bytes.length, updated: previous !== null };
+}
+
+/** The saved copy of a site, or null. A damaged file counts as no copy. */
+export function readCopy(dir: string, sitemapUrl: string): Marweb | null {
+  const file = siteFile(dir, sitemapUrl);
+  if (!existsSync(file)) return null;
+  try {
+    return readMarweb(readFileSync(file));
+  } catch {
+    return null;
+  }
+}
+
+/** The pages of a copy, ready to be kept as they are by the next cycle. */
+export function pagesOf(copy: Marweb): Map<string, PageInput> {
+  return new Map(
+    copy.manifest.pages.map((entry) => [entry.url, { ...copy.pages.get(entry.hash)!, ...entry }]),
+  );
+}
+
+/** What the next cycle may reuse: nothing if the cleaner has changed since. */
+export function heldPages(dir: string, sitemapUrl: string): Map<string, PageInput> | null {
+  const copy = readCopy(dir, sitemapUrl);
+  return copy && copy.checkpoints.at(-1)!.cleanerVersion === CLEANER_VERSION ? pagesOf(copy) : null;
+}
+
+/** Pages already read by a crawl that is not finished. */
+export function stagedPages(dir: string, sitemapUrl: string): PageInput[] {
+  const file = journalFile(dir, sitemapUrl);
+  if (!existsSync(file)) return [];
+  const pages: PageInput[] = [];
+  for (const line of readFileSync(file, 'utf8').split('\n').slice(1)) {
+    try {
+      const { page } = JSON.parse(line) as JournalEntry;
+      if (page) pages.push(page);
+    } catch {
+      // An empty or cut line.
+    }
+  }
+  return pages;
+}
+
+/** Erases the copy and the work in progress: the site refused, or it is no longer followed. */
+export function removeCopy(dir: string, sitemapUrl: string): void {
+  rmSync(siteFile(dir, sitemapUrl), { force: true });
+  rmSync(journalFile(dir, sitemapUrl), { force: true });
+}
+
+/** For a refusal that arrives before the sitemap is known. Returns how many copies were erased. */
+export function removeHostCopies(dir: string, host: string): number {
+  const folder = join(dir, 'sites');
+  if (!existsSync(folder)) return 0;
+  const bare = (name: string): string => name.replace(/^www\./, '');
+  const files = readdirSync(folder).filter((f) => /\.[0-9a-f]{8}\.marweb$/.test(f) && bare(f.slice(0, -16)) === bare(host));
+  for (const file of files) rmSync(join(folder, file), { force: true });
+  return files.length;
 }

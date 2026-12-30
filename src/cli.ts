@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { crawl, CrawlRefused, DEFAULT_PAGES, type CrawlResult, type RefusalReason, type SkipReason } from './crawler.js';
 import { MAX_PAGES } from './format.js';
-import { dataDir, openJournal, saveCrawl } from './store.js';
+import { dataDir, heldPages, openJournal, removeHostCopies, saveCrawl } from './store.js';
 
 const french = /^fr/i.test(process.env['LC_ALL'] || process.env['LANG'] || Intl.DateTimeFormat().resolvedOptions().locale);
 const t = (fr: string, en: string): string => (french ? fr : en);
@@ -60,6 +60,7 @@ async function main(): Promise<number> {
     maxPages: max,
     signal: stop.signal,
     openJournal: (sitemapUrl) => openJournal(dir, sitemapUrl),
+    previous: (sitemapUrl) => heldPages(dir, sitemapUrl),
     onPlan: ({ sitemapUrl, found, selected, delayMs }) => {
       console.log(`Sitemap : ${sitemapUrl}`);
       console.log(t(
@@ -81,6 +82,7 @@ async function main(): Promise<number> {
       aborted: t('Interrompu.', 'Interrupted.'),
       blocked: t('Le site bloque les accès automatiques : arrêt.', 'The site blocks automated access: stopped.'),
       'rate-limited': t('Le site demande de ralentir : arrêt.', 'The site asks to slow down: stopped.'),
+      shrunk: t('Le sitemap a perdu plus de la moitié de ses pages : la copie est gardée telle quelle.', 'The sitemap lost more than half of its pages: the copy is kept as it is.'),
     }[result.stopped];
     console.log(`${why} ${t('Relance la même commande pour reprendre.', 'Run the same command to resume.')}`);
     return result.stopped === 'aborted' ? 130 : 1;
@@ -99,5 +101,13 @@ try {
   process.exitCode = await main();
 } catch (error) {
   console.error(error instanceof CrawlRefused ? `${REFUSED[error.reason]}\n(${error.message})` : error);
+  // A site that says no is also taken off the disk.
+  if (error instanceof CrawlRefused && (error.reason === 'robots' || error.reason === 'tdm')) {
+    const address = process.argv.slice(2).find((a) => !a.startsWith('-') && a.includes('.'));
+    if (address && URL.canParse(`https://${address.replace(/^https?:\/\//i, '')}`)) {
+      const erased = removeHostCopies(dataDir(), new URL(`https://${address.replace(/^https?:\/\//i, '')}`).hostname);
+      if (erased > 0) console.error(t(`Ancienne copie effacée (${erased}).`, `Previous copy erased (${erased}).`));
+    }
+  }
   process.exitCode = 1;
 }
