@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="marweb-token" content="{{TOKEN}}">
+  <title>MARWEB</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#">MARWEB</a>
+    <span id="slots"></span>
+    <a href="#settings" data-t="settings"></a>
+  </header>
+
+  <main>
+    <section id="home">
+      <form id="add">
+        <label for="address" data-t="addLabel"></label>
+        <div class="row">
+          <input id="address" name="address" autocomplete="off" spellcheck="false" autofocus required>
+          <button data-t="add"></button>
+        </div>
+        <p id="add-error" class="error" role="alert"></p>
+      </form>
+
+      <ul id="sites" class="cards"></ul>
+
+      <form id="search" role="search">
+        <label for="q" data-t="searchLabel"></label>
+        <div class="row">
+          <input id="q" type="search" autocomplete="off">
+          <button data-t="search"></button>
+        </div>
+        <div class="row options">
+          <select id="scope"></select>
+          <label><input id="latest" type="checkbox"> <span data-t="latest"></span></label>
+        </div>
+      </form>
+      <div id="results" aria-live="polite"></div>
+    </section>
+
+    <section id="site" hidden></section>
+
+    <section id="settings" hidden>
+      <h1 data-t="settings"></h1>
+      <form id="prefs">
+        <label for="max" data-t="maxPages"></label>
+        <input id="max" type="number" min="1" max="50000" step="1">
+        <p class="hint" data-t="maxHint"></p>
+        <label for="language" data-t="language"></label>
+        <select id="language">
+          <option value="" data-t="automatic"></option>
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+        </select>
+        <label for="origins" data-t="origins"></label>
+        <textarea id="origins" rows="3" spellcheck="false" placeholder="http://127.0.0.1:8080"></textarea>
+        <p class="hint" data-t="originsHint"></p>
+        <button data-t="save"></button>
+        <p id="saved" role="status"></p>
+      </form>
+
+      <h2 data-t="connect"></h2>
+      <p data-t="connectHint"></p>
+      <pre id="config"></pre>
+      <button id="copy" type="button" data-t="copy"></button>
+    </section>
+  </main>
+</body>
+</html>

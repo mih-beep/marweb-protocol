@@ -42,3 +42,8 @@ export type { SiteAnnouncement } from './announce.js';
 export { divergentUrls, holderOf, RECHECK_LIMIT, shareOnSource, sourceCheck, verifyHolder } from './verify-copy.js';
 export type { Holder, SourceCheck, Verdict } from './verify-copy.js';
 export { readIndex } from './format.js';
+export { SearchIndex } from './search.js';
+export type { PageRecord, Query, Source } from './search.js';
+export { MAX_SITES, Service, ServiceError } from './service.js';
+export type { SearchReply, Settings, SiteState } from './service.js';
+export { createServer } from './server.js';

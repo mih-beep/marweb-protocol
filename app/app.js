@@ -1,0 +1,301 @@
+// The local interface. Titles and passages come from the web: they are only ever
+// inserted as text, never as HTML, because this page holds the token.
+const TEXT = {
+  fr: {
+    settings: 'Réglages', addLabel: 'Colle l’adresse d’un sitemap (ou d’un site)', add: 'Ajouter',
+    searchLabel: 'Chercher dans tes copies', search: 'Chercher', latest: 'les plus récentes d’abord',
+    allSites: 'Tous les sites', slots: (n, max) => `${n} / ${max} sites`, maxPages: 'Pages au plus par site',
+    maxHint: '300 pour une copie légère (environ 1 Mo), 5 000 par défaut (environ 17 Mo). Vaut à partir de la prochaine lecture.',
+    language: 'Langue', automatic: 'Celle du navigateur', origins: 'Applications web autorisées (une adresse par ligne)',
+    originsHint: 'Seulement pour une application ouverte dans le navigateur. Elle pourra chercher dans tes copies, jamais les modifier.',
+    save: 'Enregistrer', saved: 'Enregistré.', connect: 'Brancher mon IA',
+    connectHint: 'Pour une application qui parle MCP, ajoute ce serveur dans sa configuration (le format peut varier).',
+    copy: 'Copier', copied: 'Copié.', queued: 'En attente', reading: 'Lecture des règles et du sitemap…',
+    progress: (d, s) => `Lecture des pages (${d} / ${s})`, fresh: 'À jour', stale: (h) => `Lu il y a ${h} h`,
+    stopped: 'Arrêté', pages: (n) => `${n} page${n > 1 ? 's' : ''}`, stop: 'Arrêter', refresh: 'Actualiser', resume: 'Reprendre',
+    remove: 'Ne plus suivre', confirmRemove: (s) => `Ne plus suivre ${s} et effacer sa copie ?`, details: 'Détails',
+    back: 'Retour', sitemap: 'Sitemap', size: 'Taille', updated: 'Dernière lecture', changes: 'Changements',
+    changed: (c) => `${c.added} ajoutées, ${c.removed} retirées, ${c.modified} modifiées`, skipped: 'Pages ignorées',
+    paid: (n) => (n > 1 ? `${n} pages réservées aux abonnés ont été ignorées.` : '1 page réservée aux abonnés a été ignorée.'), unsigned: 'lecture en cours',
+    suspicious: 'texte suspect retiré', published: 'publié le', modified: 'modifié le', fetched: 'lu le',
+    offline: 'MARWEB ne répond plus. Est-il toujours lancé ?',
+    problem: {
+      robots: 'Ce site refuse les robots comme MARWEB. Il n’est pas lu.',
+      tdm: 'Ce site réserve ses droits sur la fouille de textes. Il n’est pas lu.',
+      blocked: 'Ce site bloque l’accès automatique ou demande une connexion.',
+      'no-sitemap': 'Aucun sitemap trouvé à cette adresse.', unreachable: 'Le site ne répond pas. Nouvel essai demain.',
+      'blocked-address': 'Cette adresse n’est pas sur l’Internet public.', 'rate-limited': 'Le site demande de ralentir : lecture arrêtée.',
+      shrunk: 'Le sitemap a perdu plus de la moitié de ses pages : l’ancienne copie est gardée.', empty: 'Aucune page à garder.',
+      error: 'Erreur inattendue (voir le terminal).',
+    },
+    reason: {
+      robots: 'interdites par robots.txt', tdm: 'droits réservés', auth: 'connexion demandée ou robot bloqué', paywall: 'payantes',
+      gone: 'disparues', 'http-error': 'erreur du serveur', redirect: 'redirigées ailleurs', 'not-html': 'pas des pages web',
+      'too-large': 'trop grosses', empty: 'sans texte', 'blocked-address': 'adresse non publique', network: 'erreur réseau',
+    },
+    missing: {
+      no_match: 'Rien dans tes copies ne correspond.', site_not_followed: 'Aucun site à chercher. Ajoute-en un.',
+      crawl_in_progress: 'Rien pour l’instant : la lecture est en cours.', site_refused: 'Ce site refuse d’être lu : il n’y a pas de copie.',
+    },
+    errors: {
+      bad_address: 'Ce n’est pas une adresse web.', site_limit: 'Tu suis déjà 10 sites. Lequel remplacer ?',
+      bad_settings: 'Réglage refusé : vérifie les adresses (exemple : http://127.0.0.1:8080).', bad_argument: 'Écris ce que tu cherches.',
+    },
+  },
+  en: {
+    settings: 'Settings', addLabel: 'Paste the address of a sitemap (or of a site)', add: 'Add',
+    searchLabel: 'Search your copies', search: 'Search', latest: 'latest first', allSites: 'All sites',
+    slots: (n, max) => `${n} / ${max} sites`, maxPages: 'Pages per site at most',
+    maxHint: '300 for a light copy (about 1 MB), 5,000 by default (about 17 MB). Applies from the next reading.',
+    language: 'Language', automatic: 'The browser’s', origins: 'Allowed web applications (one address per line)',
+    originsHint: 'Only for an application opened in the browser. It can search your copies, never change them.',
+    save: 'Save', saved: 'Saved.', connect: 'Connect my AI',
+    connectHint: 'For an application that speaks MCP, add this server to its configuration (the format may differ).',
+    copy: 'Copy', copied: 'Copied.', queued: 'Waiting', reading: 'Reading the rules and the sitemap…',
+    progress: (d, s) => `Reading pages (${d} / ${s})`, fresh: 'Up to date', stale: (h) => `Read ${h} h ago`,
+    stopped: 'Stopped', pages: (n) => `${n} page${n === 1 ? '' : 's'}`, stop: 'Stop', refresh: 'Refresh', resume: 'Resume',
+    remove: 'Unfollow', confirmRemove: (s) => `Unfollow ${s} and erase its copy?`, details: 'Details', back: 'Back',
+    sitemap: 'Sitemap', size: 'Size', updated: 'Last reading', changes: 'Changes',
+    changed: (c) => `${c.added} added, ${c.removed} removed, ${c.modified} modified`, skipped: 'Skipped pages',
+    paid: (n) => (n === 1 ? '1 subscriber-only page was skipped.' : `${n} subscriber-only pages were skipped.`), unsigned: 'still being read',
+    suspicious: 'suspicious text removed', published: 'published', modified: 'modified', fetched: 'read',
+    offline: 'MARWEB is not answering. Is it still running?',
+    problem: {
+      robots: 'This site refuses robots such as MARWEB. It is not read.',
+      tdm: 'This site reserves text and data mining rights. It is not read.',
+      blocked: 'This site blocks automated access or asks for a sign-in.', 'no-sitemap': 'No sitemap found at this address.',
+      unreachable: 'The site does not answer. Next try tomorrow.', 'blocked-address': 'This address is not on the public Internet.',
+      'rate-limited': 'The site asks to slow down: reading stopped.',
+      shrunk: 'The sitemap lost more than half of its pages: the old copy is kept.', empty: 'No page to keep.',
+      error: 'Unexpected error (see the terminal).',
+    },
+    reason: {
+      robots: 'forbidden by robots.txt', tdm: 'rights reserved', auth: 'sign-in required or robot blocked', paywall: 'paid',
+      gone: 'gone', 'http-error': 'server error', redirect: 'redirected elsewhere', 'not-html': 'not web pages',
+      'too-large': 'too large', empty: 'without text', 'blocked-address': 'non-public address', network: 'network error',
+    },
+    missing: {
+      no_match: 'Nothing in your copies matches.', site_not_followed: 'No site to search. Add one.',
+      crawl_in_progress: 'Nothing yet: the reading is in progress.', site_refused: 'This site refuses to be read: there is no copy.',
+    },
+    errors: {
+      bad_address: 'This is not a web address.', site_limit: 'You already follow 10 sites. Which one should go?',
+      bad_settings: 'Setting refused: check the addresses (example: http://127.0.0.1:8080).', bad_argument: 'Type what you are looking for.',
+    },
+  },
+};
+
+const token = document.querySelector('meta[name="marweb-token"]').content;
+const $ = (selector) => document.querySelector(selector);
+let t = TEXT.fr;
+let sites = [];
+let max = 10;
+let shown = '';
+
+/** Builds an element. Strings become text nodes. */
+function h(tag, props = {}, ...children) {
+  const element = Object.assign(document.createElement(tag), props);
+  element.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+  return element;
+}
+
+async function api(method, path, body) {
+  const write = method !== 'GET';
+  const response = await fetch(`/marweb/v1/${path}`, {
+    method,
+    headers: write ? { 'x-marweb-token': token, 'content-type': 'application/json' } : {},
+    body: write && method !== 'DELETE' ? JSON.stringify(body ?? {}) : undefined,
+  });
+  if (response.status === 204) return null;
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(data.error?.message), { code: data.error?.code });
+  return data;
+}
+
+function translate(language) {
+  const code = language || (navigator.language.startsWith('fr') ? 'fr' : 'en');
+  t = TEXT[code];
+  document.documentElement.lang = code;
+  for (const element of document.querySelectorAll('[data-t]')) element.textContent = t[element.dataset.t];
+  shown = '';
+}
+
+const date = (iso) => (iso ? new Date(iso).toLocaleDateString(document.documentElement.lang, { dateStyle: 'medium' }) : '—');
+function size(bytes) {
+  const big = bytes >= 2 ** 20;
+  const number = (bytes / (big ? 2 ** 20 : 1024)).toLocaleString(document.documentElement.lang, { maximumFractionDigits: big ? 1 : 0 });
+  return `${number} ${document.documentElement.lang === 'fr' ? (big ? 'Mo' : 'Ko') : big ? 'MB' : 'KB'}`;
+}
+const busy = (site) => site.status === 'crawling' || site.status === 'queued';
+
+function statusLine(site) {
+  if (site.status === 'queued') return t.queued;
+  if (site.status === 'crawling') return site.selected ? t.progress(site.done, site.selected) : t.reading;
+  if (site.status === 'stopped') return t.stopped;
+  if (site.status === 'ready') {
+    const hours = Math.floor((Date.now() - Date.parse(site.lastSuccessAt)) / 3_600_000);
+    return `${hours < 24 ? t.fresh : t.stale(hours)} · ${t.pages(site.pages)}`;
+  }
+  return t.problem[site.problem] ?? t.problem.error;
+}
+
+const act = (method, path) => async () => {
+  await api(method, path);
+  await poll();
+};
+
+function actions(site) {
+  return h('div', { className: 'actions' },
+    busy(site)
+      ? h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/stop`) }, t.stop)
+      : h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/refresh`) }, site.status === 'stopped' ? t.resume : t.refresh),
+    h('button', {
+      type: 'button',
+      className: 'quiet',
+      onclick: async () => {
+        if (!confirm(t.confirmRemove(site.host))) return;
+        await act('DELETE', `sites/${site.id}`)();
+        location.hash = '';
+      },
+    }, t.remove),
+  );
+}
+
+function card(site) {
+  return h('li', { className: `card ${site.status}` },
+    h('div', { className: 'title' }, h('strong', {}, site.host), h('a', { href: `#site/${site.id}` }, t.details)),
+    h('p', {}, statusLine(site)),
+    site.status === 'crawling' && site.selected ? h('progress', { max: site.selected, value: site.done }) : null,
+    site.skipped.paywall ? h('p', { className: 'hint' }, t.paid(site.skipped.paywall)) : null,
+    actions(site),
+  );
+}
+
+function sheet(site) {
+  const row = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
+  const skipped = Object.entries(site.skipped);
+  return [
+    h('a', { href: '#' }, `← ${t.back}`),
+    h('h1', {}, site.host),
+    h('p', {}, statusLine(site)),
+    h('dl', {},
+      ...row(t.sitemap, site.sitemapUrl ?? site.input),
+      ...row(t.size, size(site.bytes)),
+      ...row(t.updated, date(site.lastRunAt)),
+      ...(site.changes ? row(t.changes, t.changed(site.changes)) : []),
+    ),
+    skipped.length ? h('h2', {}, t.skipped) : null,
+    h('ul', {}, ...skipped.map(([reason, n]) => h('li', {}, `${n} — ${t.reason[reason] ?? reason}`))),
+    actions(site),
+  ].filter(Boolean);
+}
+
+/** Redraws only when something changed, so that a click is never lost. */
+function draw() {
+  const view = location.hash.startsWith('#site/') ? 'site' : location.hash === '#settings' ? 'settings' : 'home';
+  for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== view;
+  const signature = JSON.stringify([location.hash, sites, document.documentElement.lang, new Date().getHours()]);
+  if (signature === shown) return;
+  shown = signature;
+  $('#slots').textContent = t.slots(sites.filter((s) => s.status !== 'refused').length, max);
+  $('#sites').replaceChildren(...sites.map(card));
+  const chosen = $('#scope').value;
+  $('#scope').replaceChildren(
+    h('option', { value: '' }, t.allSites),
+    ...sites.map((s) => h('option', { value: s.host }, s.host)),
+  );
+  $('#scope').value = sites.some((s) => s.host === chosen) ? chosen : '';
+  if (view === 'site') {
+    const site = sites.find((s) => s.id === location.hash.slice(6));
+    if (site) $('#site').replaceChildren(...sheet(site));
+    else location.hash = '';
+  }
+}
+
+async function poll() {
+  try {
+    ({ sites, max } = await api('GET', 'sites'));
+    draw();
+    $('#add-error').dataset.offline && ($('#add-error').textContent = '');
+  } catch {
+    $('#add-error').textContent = t.offline;
+    $('#add-error').dataset.offline = '1';
+  }
+}
+
+function result(source) {
+  const link = /^https?:\/\//.test(source.url)
+    ? h('a', { href: source.url, target: '_blank', rel: 'noopener noreferrer' }, source.title || source.url)
+    : h('span', {}, source.title || source.url);
+  const notes = [
+    source.site,
+    `${t[source.dateKind]} ${date(source.date)}`,
+    source.signedBy === null ? t.unsigned : null,
+    source.flags.includes('injection-removed') ? t.suspicious : null,
+  ].filter(Boolean);
+  return h('article', {}, h('h3', {}, link), h('p', { className: 'hint' }, notes.join(' · ')), h('p', { className: 'passage' }, source.passage));
+}
+
+$('#add').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  delete $('#add-error').dataset.offline;
+  $('#add-error').textContent = '';
+  try {
+    await api('POST', 'sites', { url: $('#address').value });
+    $('#address').value = '';
+    await poll();
+  } catch (error) {
+    $('#add-error').textContent = t.errors[error.code] ?? error.message;
+  }
+});
+
+$('#search').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const params = new URLSearchParams({ q: $('#q').value.trim(), site: $('#scope').value, limit: '10' });
+  if ($('#latest').checked) params.set('sort', 'date');
+  try {
+    const reply = await api('GET', `search?${params}`);
+    $('#results').replaceChildren(...(reply.found ? reply.sources.map(result) : [h('p', {}, t.missing[reply.reason])]));
+  } catch (error) {
+    $('#results').replaceChildren(h('p', { className: 'error' }, t.errors[error.code] ?? error.message));
+  }
+});
+
+async function loadSettings() {
+  const settings = await api('GET', 'settings');
+  translate(settings.language);
+  $('#max').value = settings.maxPages;
+  $('#language').value = settings.language;
+  $('#origins').value = settings.origins.join('\n');
+  $('#config').textContent = JSON.stringify({ mcpServers: { marweb: { url: `${location.origin}/mcp` } } }, null, 2);
+}
+
+$('#prefs').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    await api('PATCH', 'settings', {
+      maxPages: Number($('#max').value),
+      language: $('#language').value,
+      origins: $('#origins').value.split('\n').map((line) => line.trim().replace(/\/$/, '')).filter(Boolean),
+    });
+    await loadSettings();
+    draw();
+    $('#saved').textContent = t.saved;
+  } catch (error) {
+    $('#saved').textContent = t.errors[error.code] ?? error.message;
+  }
+});
+
+$('#copy').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('#config').textContent);
+  $('#copy').textContent = t.copied;
+});
+
+window.addEventListener('hashchange', () => {
+  $('#saved').textContent = '';
+  draw();
+});
+
+await loadSettings();
+await poll();
+setInterval(poll, 2000);
