@@ -1,6 +1,6 @@
 # MARWEB : crawler et crawl intelligent
 
-> **Statut : spécification validée le 29 décembre 2026. Les §§ 3 à 5 sont codés (`src/`), le reste ne l'est pas.** Les valeurs chiffrées sont des réglages par défaut.
+> **Statut : spécification validée le 29 décembre 2026. Codés (`src/`) : les §§ 3 à 5 et 8, ainsi que la logique des §§ 6 et 7, sans transport entre pairs. Pas codés : les échanges réseau, le journal du § 9, les tests à 10 pairs du § 13.** Les valeurs chiffrées sont des réglages par défaut.
 
 ## 1. Vocabulaire
 
@@ -15,10 +15,10 @@
 
 | Mode | Sites | Pages par site | Disque |
 |---|---|---|---|
-| minimal | 10 | 300 | ~10 Mo |
-| étendu (défaut) | 10 | 5 000 | ~175 Mo |
+| minimal | 10 | 300 | ~40 Mo |
+| étendu (défaut) | 10 | 5 000 | ~600 Mo |
 
-Mesuré : 17 Mo par site de 5 000 pages de 6 000 caractères (`PROTOCOL.md`, § 12). Le pair règle son plafond, au maximum 50 000.
+Mesuré par site de 5 000 pages de 6 000 caractères : 17 Mo de copie (`PROTOCOL.md`, § 12) et environ 40 Mo d'index de recherche (`TOOL.md`, § 6). Le pair règle son plafond, au maximum 50 000.
 
 ## 3. Lire le sitemap
 

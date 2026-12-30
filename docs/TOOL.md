@@ -1,6 +1,6 @@
 # MARWEB : l'outil local (API)
 
-> **Statut : validé le 29 décembre 2026. L'API n'est pas codée.** Le champ `published` (§ 5) est dans le format.
+> **Statut : validé le 29 décembre 2026. Codé** (`src/search.ts`, `src/service.ts`, `src/server.ts`, `src/mcp.ts`). MCP a été essayé avec le SDK officiel Python 2.3.0, pas encore avec une application d'IA.
 
 ## 1. But
 
@@ -25,7 +25,9 @@ Une application qui se connecte depuis le navigateur, comme l'interface web de l
 
 « Compatible OpenAI » : cette API n'a pas d'adresse de recherche standard. Ce qui s'en approche est l'appel de fonctions ; on fournit donc la définition JSON de `marweb_search`, à copier dans une application ou un script.
 
-Le port 6279 est fixe par défaut, pour que la configuration d'une application reste valable. Il est réglable.
+Le port 6279 est fixe par défaut, pour que la configuration d'une application reste valable. Il se change avec `npm run app -- --port 6280`.
+
+Le serveur MCP parle la révision 2026-07-28 (sans session) et les précédentes (avec `initialize`).
 
 ## 3. Requêtes
 
@@ -33,6 +35,7 @@ Le port 6279 est fixe par défaut, pour que la configuration d'une application r
 GET /marweb/v1/search?q=retraites&site=example.org&sort=date&limit=5
 GET /marweb/v1/page?hash=…
 GET /marweb/v1/sites
+GET /marweb/v1/tool        définition de marweb_search pour l'appel de fonctions
 ```
 
 | Paramètre | Défaut | Sens |
@@ -80,17 +83,16 @@ Sans résultat :
 
 `reason` : `no_match`, `site_not_followed`, `crawl_in_progress`, `site_refused`.
 
-## 5. Il manque une date au format
+## 5. La date de publication
 
-Le format v1 garde `lastmod` et `fetchedAt`, pas la date de publication. Sans elle, « le dernier article » serait le dernier **modifié** : un vieil article corrigé passerait devant.
-
-**Proposition** : ajouter `published` (date ou `null`) à chaque entrée de l'index, donc à `indexHash`. Sources : `<news:publication_date>` des sitemaps d'actualité, `datePublished` de Schema.org, `article:published_time`. Aucun crawler n'a encore écrit de fichier : le changement se fait dans la v1, sans migration.
+Sans elle, « le dernier article » serait le dernier **modifié** : un vieil article corrigé passerait devant. Chaque entrée de l'index porte donc `published` (date ou `null`), tirée de `<news:publication_date>` des sitemaps d'actualité, de `datePublished` de Schema.org ou de `article:published_time`.
 
 ## 6. Moteur de recherche
 
 - SQLite FTS5 par `node:sqlite`, inclus dans Node : aucune dépendance.
 - Essayé sur Node 22.24 : « resultats » trouve « résultats » ; « election » ne trouve pas « élections ». On cherche donc par préfixe les mots de 4 lettres ou plus.
 - L'index (`index.db`) est dérivé : on peut l'effacer, il se reconstruit depuis les `.marweb`.
+- Taille : environ 40 Mo par site de 5 000 pages de 6 000 caractères. Le texte y est compressé et la table plein texte ne le recopie pas. Un site retiré est effacé du fichier, mots compris.
 - `node:sqlite` s'utilise sans option à partir de Node 22.13 (encore expérimental en 22 : Node affiche un avertissement). Le projet demande 22.13. La version minimale qui inclut FTS5 reste à vérifier en CI.
 - Limite : recherche par mots. Ni synonymes ni sens. Une recherche sémantique demanderait un modèle d'embeddings ; plus tard.
 
@@ -117,9 +119,9 @@ Le jeton est une seconde barrière : si un contrôle d'en-tête échoue, une pag
 - Les passages viennent du web. Le retrait des injections est une heuristique ; l'application doit les traiter comme des données, et le logiciel ne peut pas l'y obliger.
 - On ne trouve que ce qu'on suit (10 sites).
 
-## 10. À décider
+## 10. Décisions
 
-| Question | Recommandation |
+| Question | Décision |
 |---|---|
 | Index local ou distribué ? | local en v0.1, aucune requête sur le réseau |
 | Ajouter `published` au format ? | oui, avant le crawler |

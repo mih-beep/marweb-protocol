@@ -45,7 +45,7 @@ Le mécanisme :
 6. Chaque pair héberge **10 URLs max** (10 sitemaps = 10 sites)
 7. Le **crawl intelligent** désigne 3 pairs par site pour le crawler ; les autres téléchargent chez eux
 
-**Couverture (plafonds) :** 100 000 pairs × 10 sites = 1 000 000 de sites à une copie, environ 333 000 avec 3 détenteurs par site. Ne promets jamais 1 million avec 3. Disque : ~10 Mo par pair en mode minimal, ~175 Mo en mode étendu (17 Mo mesurés par site de 5 000 pages). Coût : 0 €.
+**Couverture (plafonds) :** 100 000 pairs × 10 sites = 1 000 000 de sites à une copie, environ 333 000 avec 3 détenteurs par site. Ne promets jamais 1 million avec 3. Disque, index de recherche compris : ~40 Mo par pair en mode minimal, ~600 Mo en mode étendu (17 Mo de copie et 40 Mo d'index mesurés par site de 5 000 pages). Coût : 0 €.
 
 ---
 
@@ -143,11 +143,12 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 
 ### Priorité 3 — Le crawl intelligent
 
-- [ ] `src/decision.ts` : tirage des désignés, délais, adoption
-- [ ] Disponibilité des URL vérifiées (jamais de comptage de pairs)
-- [ ] Anti-manipulation
-- [ ] Documentation dans `docs/CRAWLER.md`
-- [ ] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 13)
+- [x] `src/decision.ts` : tirage des désignés, délais, adoption
+- [x] Disponibilité des URL vérifiées (jamais de comptage de pairs) : `src/verify-copy.ts`
+- [x] Anti-manipulation : annonces signées (`src/announce.ts`), contrôle à la source, comparaison des copies
+- [x] Documentation dans `docs/CRAWLER.md`
+- [x] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 13)
+- [ ] Brancher cette logique sur le réseau (priorité 4)
 
 ### Priorité 4 — La couche P2P
 
@@ -160,18 +161,19 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 
 ### Priorité 5 — Le cycle 24h
 
-- [ ] `src/cycle.ts` : rafraîchissement périodique
-- [ ] `lastmod` + HTTP conditionnel pour ne crawler que le changé ; Merkle + diffs entre pairs
-- [ ] Gérer : changements de sitemap, suppressions, ajouts
-- [ ] Tests : site inchangé (rien), site modifié (1 page), site supprimé (diff)
+- [x] Rafraîchissement périodique (dans `src/service.ts`)
+- [x] `lastmod` + HTTP conditionnel pour ne crawler que le changé
+- [ ] Merkle + diffs entre pairs (avec le P2P)
+- [x] Gérer : changements de sitemap, suppressions, ajouts
+- [x] Tests : site inchangé (rien), site modifié (1 page), site supprimé (diff)
 
 ### Priorité 6 — L'API locale et l'interface web (validées)
 
 Ordre des blocs (`docs/WEB_UI.md`, § 8) : crawler, recherche et API, interface web, cycle 24 h, MCP, P2P et désignation. Cet ordre remplace la numérotation des priorités ci-dessus.
 
-- [ ] API : `docs/TOOL.md`
-- [ ] Interface web dans `app/` : `docs/WEB_UI.md` (propose un nouvel ordre des blocs)
-- [ ] Anonymat des pairs : `docs/ANONYMITY.md`
+- [x] API REST et MCP : `docs/TOOL.md`
+- [x] Interface web dans `app/` : `docs/WEB_UI.md`
+- [x] Anonymat des pairs, option retenue (`docs/ANONYMITY.md`) : une clé et une annonce par site. Le réglage de partage, désactivé par défaut, viendra avec le P2P
 
 ---
 

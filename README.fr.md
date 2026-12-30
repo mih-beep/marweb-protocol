@@ -20,22 +20,28 @@ URL de sitemap → crawl → nettoyage → fichier .marweb signé → recherche 
 |---|---|
 | Format `.marweb` (lire, écrire, vérifier) | codé, testé |
 | Crawler (sitemap → copie signée) | codé, testé sur un faux site seulement |
-| Recherche et API locale | conçues ([TOOL.md](docs/TOOL.md)) |
-| Interface web | conçue ([WEB_UI.md](docs/WEB_UI.md)) |
-| Mise à jour quotidienne, MCP, pair à pair | spécifiés, pas codés |
+| Recherche locale, API REST, MCP ([TOOL.md](docs/TOOL.md)) | codés ; MCP essayé avec le SDK officiel Python, pas encore avec une application d'IA |
+| Interface web ([WEB_UI.md](docs/WEB_UI.md)) | codée, essayée sur un faux site |
+| Mise à jour quotidienne | codée ; elle tourne tant que le programme tourne |
+| Désignation, adoption, contrôle des copies ([CRAWLER.md](docs/CRAWLER.md)) | logique codée et testée, sans réseau |
+| Transport pair à pair | pas codé |
 
 ## Le geste
 
 Tu colles une URL de sitemap. C'est tout.
 
-Aujourd'hui, c'est une commande (Node 22.13 ou plus) :
+Node 22.13 ou plus :
 
 ```bash
 npm install
-npm run crawl -- https://adresse-du-site.example/sitemap.xml --max 100
+npm run app
 ```
 
-L'adresse d'un site marche aussi. Sans `--max`, jusqu'à 5 000 pages, les plus récentes d'abord. La copie va dans `~/.marweb` (variable `MARWEB_HOME`). Ctrl-C arrête proprement ; la même commande reprend. Le champ unique dans un navigateur viendra avec l'interface web.
+Le navigateur s'ouvre sur un seul champ. Tu colles l'adresse, tu appuies sur Entrée : le site est lu, on peut y chercher dès les premières pages, et la copie est mise à jour chaque jour tant que le programme tourne. Jusqu'à 5 000 pages par site, les plus récentes d'abord. Les copies vont dans `~/.marweb` (variable `MARWEB_HOME`).
+
+**Brancher une IA** : ajoute le serveur MCP `http://127.0.0.1:6279/mcp` à l'application qui fait tourner ton modèle. Elle reçoit trois outils de lecture : `marweb_search`, `marweb_read`, `marweb_sites`. Les scripts peuvent utiliser l'API REST ([TOOL.md](docs/TOOL.md)).
+
+Sans interface : `npm run crawl -- https://adresse-du-site.example/sitemap.xml --max 100`.
 
 ## Ce que MARWEB refuse
 
@@ -52,14 +58,14 @@ Aucune option ne permet de passer outre un refus. MARWEB ne garantit rien au-del
 
 MARWEB ne lit donc que le web ouvert : les sites qui acceptent les robots et publient un sitemap. Beaucoup de grands éditeurs refusent l'accès automatique. Aucune liste de sites qui marchent n'est annoncée avant de vrais crawls.
 
-Quand la recherche existera, elle ne lira que tes copies. Si la réponse n'y est pas, elle le dira : pas de repli silencieux, pas d'appel en ligne.
+La recherche ne lit que tes copies. Si la réponse n'y est pas, elle le dit : pas de repli silencieux, pas d'appel en ligne.
 
 ## Le réseau prévu
 
 - Chaque pair garde **10 sites** au maximum.
-- Disque, pour 10 sites : environ 10 Mo à 300 pages par site, environ 175 Mo à 5 000 (17 Mo par site, mesuré sur des pages de test de 6 000 caractères).
+- Disque, pour 10 sites, index de recherche compris : environ 40 Mo à 300 pages par site, environ 600 Mo à 5 000 (par site : 17 Mo de copie et 40 Mo d'index, mesurés sur des pages de test de 6 000 caractères).
 - Plafond de couverture : 100 000 pairs × 10 sites = 1 000 000 d'emplacements, soit environ 333 000 sites distincts avec 3 copies de chacun.
-- Les sites peu copiés passent en premier.
+- Les sites les moins disponibles passent en premier.
 - Une mise à jour quotidienne qui ne réécrit que ce qui a changé.
 - Le partage et l'adoption sont **désactivés par défaut**. Quand tu partages, les pairs voient ton adresse IP : [ANONYMITY.md](docs/ANONYMITY.md).
 
@@ -80,7 +86,7 @@ Pas d'abonnement, pas de facture à la requête. Ni le protocole ni son auteur n
 
 ## Aller plus loin
 
-[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Cadre légal](docs/LEGAL.md) · [Sécurité](SECURITY.md). Ceci n'est pas un avis juridique.
+[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [API locale](docs/TOOL.md) · [Interface](docs/WEB_UI.md) · [Anonymat](docs/ANONYMITY.md) · [Cadre légal](docs/LEGAL.md) · [Sécurité](SECURITY.md). Ceci n'est pas un avis juridique.
 
 ## Licence
 

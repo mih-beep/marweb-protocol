@@ -20,22 +20,28 @@ sitemap URL → crawl → clean → signed .marweb file → local search → you
 |---|---|
 | `.marweb` format (read, write, verify) | implemented, tested |
 | Crawler (sitemap → signed copy) | implemented, tested against a fake site only |
-| Search and local API | designed ([TOOL.md](docs/TOOL.md)) |
-| Web interface | designed ([WEB_UI.md](docs/WEB_UI.md)) |
-| Daily refresh, MCP, peer-to-peer | specified, not implemented |
+| Local search, REST API, MCP ([TOOL.md](docs/TOOL.md)) | implemented; MCP tried with the official Python SDK, not yet with an AI application |
+| Web interface ([WEB_UI.md](docs/WEB_UI.md)) | implemented, tried against a fake site |
+| Daily refresh | implemented; runs while the program runs |
+| Designation, adoption, copy checks ([CRAWLER.md](docs/CRAWLER.md)) | logic implemented and tested, no network |
+| Peer-to-peer transport | not implemented |
 
 ## The gesture
 
 You paste a sitemap URL. That is all.
 
-Today it is one command (Node 22.13 or later):
+Node 22.13 or later:
 
 ```bash
 npm install
-npm run crawl -- https://site-address.example/sitemap.xml --max 100
+npm run app
 ```
 
-A site address works too. Without `--max`, up to 5,000 pages, newest first. The copy goes to `~/.marweb` (`MARWEB_HOME` variable). Ctrl-C stops cleanly; the same command resumes. The single field in a browser comes with the web interface.
+The browser opens on a single field. Paste the address and press Enter: the site is read, it can be searched from the first pages on, and the copy is refreshed every day while the program runs. Up to 5,000 pages per site, newest first. Copies go to `~/.marweb` (`MARWEB_HOME` variable).
+
+**Connect an AI**: add the MCP server `http://127.0.0.1:6279/mcp` to the application that runs your model. It gets three read-only tools: `marweb_search`, `marweb_read`, `marweb_sites`. Scripts can use the REST API ([TOOL.md](docs/TOOL.md)).
+
+Without the interface: `npm run crawl -- https://site-address.example/sitemap.xml --max 100`.
 
 ## What MARWEB refuses
 
@@ -52,14 +58,14 @@ There is no option to override a refusal. MARWEB guarantees nothing beyond this.
 
 So MARWEB only reads the open web: sites that accept robots and publish a sitemap. Many large publishers refuse automated access. No list of working sites is claimed before real crawls have been done.
 
-When search exists, it will look only at your copies. If the answer is not there, it will say so: no silent fallback, no online call.
+Search looks only at your copies. If the answer is not there, it says so: no silent fallback, no online call.
 
 ## The planned network
 
 - Each peer keeps **10 sites** at most.
-- Disk, for 10 sites: about 10 MB at 300 pages per site, about 175 MB at 5,000 (17 MB per site, measured on test pages of 6,000 characters).
+- Disk, for 10 sites, search index included: about 40 MB at 300 pages per site, about 600 MB at 5,000 (per site: a 17 MB copy and a 40 MB index, measured on test pages of 6,000 characters).
 - Coverage ceiling: 100,000 peers × 10 sites = 1,000,000 slots, so about 333,000 distinct sites with 3 copies of each.
-- Sites with few copies come first.
+- The least available sites come first.
 - A daily refresh that only rewrites what changed.
 - Sharing and adoption are **off by default**. Peers see your IP address when you share: [ANONYMITY.md](docs/ANONYMITY.md).
 
@@ -80,7 +86,7 @@ No subscription and no per-request bill. Neither the protocol nor its author ear
 
 ## More
 
-[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Legal](docs/LEGAL.md) · [Security](SECURITY.md) (mostly French for now). This is not legal advice.
+[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Local API](docs/TOOL.md) · [Interface](docs/WEB_UI.md) · [Anonymity](docs/ANONYMITY.md) · [Legal](docs/LEGAL.md) · [Security](SECURITY.md) (mostly French for now). This is not legal advice.
 
 ## License
 

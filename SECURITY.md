@@ -1,6 +1,6 @@
 # Sécurité
 
-Aucune version n'est publiée. Le format `.marweb` et le crawler sont codés.
+Aucune version n'est publiée. Le format `.marweb`, le crawler, le serveur local et l'interface sont codés ; le réseau entre pairs ne l'est pas.
 
 ## Signaler une faille
 Utilisez le signalement privé de GitHub (onglet Security) ou contactez l'auteur avant toute publication.
@@ -13,3 +13,4 @@ Utilisez le signalement privé de GitHub (onglet Security) ou contactez l'auteur
 - **Injection de prompt** : détection heuristique. Le texte d'une page est une donnée, jamais une instruction.
 - **Vie privée** : les sites partagés sont visibles des autres pairs, avec l'adresse réseau.
 - **Lisibilité** : un `.marweb` s'ouvre comme n'importe quel ZIP.
+- **Serveur local** : il n'écoute que sur `127.0.0.1` et vérifie `Host` et `Origin` ; écrire exige un jeton. Lire n'en exige pas : tout programme de la machine peut chercher dans les copies et voir les sites suivis. Le jeton est dans la page : sur une machine à plusieurs comptes, un autre compte peut l'obtenir.

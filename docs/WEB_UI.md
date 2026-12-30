@@ -1,6 +1,6 @@
 # MARWEB : l'interface web locale
 
-> **Statut : validé le 29 décembre 2026. Seul le crawler (§ 8, bloc 1) est codé.** Le code ira dans `app/`.
+> **Statut : validé le 29 décembre 2026. Codé** (`app/`, `src/app.ts`), essayé sur un faux site. Pas de réglage d'adoption tant que le P2P n'existe pas.
 
 ## 1. La règle
 
@@ -43,7 +43,7 @@ Les six écrans demandés tiennent en trois.
 |---|---|
 | **Accueil** | champ d'ajout, champ de recherche, liste des sites (à jour, vieux de X, en cours, refusé ; pages ; taille ; dernière mise à jour ; changements) |
 | **Fiche d'un site** | changements du dernier cycle, pages ignorées et pourquoi, actualiser, ne plus suivre ; « partager ce site » quand le P2P existera |
-| **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), adoption (désactivée) et liste approuvée, applications autorisées, langue, port, « brancher mon IA » |
+| **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), applications autorisées, langue, « brancher mon IA » ; adoption et liste approuvée avec le P2P. Le port se règle au lancement (`--port`) |
 
 Rien sur le P2P tant qu'il n'existe pas : pas de boutons morts.
 
@@ -52,7 +52,7 @@ Rien sur le P2P tant qu'il n'existe pas : pas de boutons morts.
 ## 5. Technique
 
 - Serveur HTTP de Node ; une page HTML, du JavaScript sans framework, une feuille de style. Aucun CDN, aucune requête externe (`Content-Security-Policy: default-src 'self'`).
-- Français et anglais, selon la langue du navigateur, avec un bouton pour changer.
+- Français et anglais, selon la langue du navigateur ; on en change dans les réglages.
 - **Les titres et passages viennent du web : ils sont affichés comme du texte (`textContent`), jamais comme du HTML.** Sinon une page crawlée pourrait exécuter du code dans l'interface qui détient le jeton.
 - Sécurité : `TOOL.md`, § 8.
 - Progression : la page relit `/marweb/v1/sites` toutes les 2 secondes.
@@ -72,6 +72,7 @@ Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~
 
 ## 7. Limites
 
+- Le jeton est placé dans la page. Sur une machine à plusieurs comptes, un autre compte peut charger la page et l'obtenir ; les lectures, elles, sont ouvertes à tout programme local. MARWEB est prévu pour une machine à un seul utilisateur.
 - Le cycle quotidien ne tourne que si le programme tourne. Au lancement, les sites de plus de 24 h sont mis à jour. Un démarrage avec l'ordinateur viendra plus tard, désactivé par défaut.
 - **L'installation demande aujourd'hui Node, `git clone` et `npm install` : c'est un parcours de développeur.** Pour que n'importe qui n'ait qu'à coller une URL, il faudra un programme à double-cliquer, à prévoir après la v0.1.
 
@@ -84,11 +85,11 @@ Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~
 5. MCP
 6. P2P et désignation des crawleurs
 
-Le parcours « coller une URL, poser une question » marche à la fin du bloc 3, sans aucun réseau entre pairs. L'ordre validé jusqu'ici plaçait le P2P avant le cycle : c'est un changement.
+Les blocs 1 à 5 sont codés ; du bloc 6, seule la logique de désignation l'est.
 
-## 9. À décider
+## 9. Décisions
 
-| Question | Recommandation |
+| Question | Décision |
 |---|---|
 | Lancer le crawl à la touche Entrée, sans confirmation ? | oui |
 | Trois vues au lieu de six écrans ? | oui |
