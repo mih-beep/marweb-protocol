@@ -1,6 +1,6 @@
 # MARWEB : crawler et crawl intelligent
 
-> **Statut : spécification validée le 29 décembre 2026. Codés (`src/`) : les §§ 3 à 5 et 8, ainsi que la logique des §§ 6 et 7, sans transport entre pairs. Pas codés : les échanges réseau, le journal du § 9, les tests à 10 pairs du § 13.** Les valeurs chiffrées sont des réglages par défaut.
+> **Statut : spécification validée le 29 décembre 2026. Codés (`src/`) : les §§ 3 à 5, 8 et 9, ainsi que la logique des §§ 6 et 7, sans transport entre pairs. Pas codés : les échanges réseau et les tests à 10 pairs du § 13. Les critères de priorité sont dans `SCORING.md`.** Les valeurs chiffrées sont des réglages par défaut.
 
 ## 1. Vocabulaire
 
@@ -80,6 +80,8 @@ L'ancrage évite de supprimer « Operating system: Linux ». En contrepartie, un
 
 Le partage est **désactivé par défaut**, site par site : annoncer ses sites révèle ses centres d'intérêt. Un site non partagé est crawlé directement, sans rien demander aux pairs. La suite concerne les sites partagés.
 
+**Réciprocité** (30 décembre 2026) : sans partage, aucun téléchargement depuis les pairs. La règle vaut site par site : pour recevoir un site des pairs, on le partage.
+
 ### 6.2 Sites que je suis
 
 ```
@@ -105,7 +107,8 @@ disponibilité = URL disponibles / URL que mon sitemap sélectionne
 score(p)      = H("MARWEB/1:adopt", siteId, peerId(p))      # stable, sans semaine
 ```
 
-- Un site approuvé est **indisponible** sous 90 %. Les moins disponibles passent d'abord.
+- La disponibilité est **moyennée sur les 7 derniers jours**, relevé par relevé. Les détenteurs ne s'additionnent pas : trois pairs connectés à la même heure une fois par semaine laissent un site presque indisponible.
+- Un site approuvé est **indisponible** sous 90 %. Les moins disponibles passent d'abord ; dans la même tranche de 10 %, les plus demandés ici.
 - Parmi les pairs ayant une place libre, les 3 premiers rangs adoptent tout de suite. Un pair de rang `r > 3` attend `(r − 3) × 2 h`, plafonné à 20 h : les désignés n'ont peut-être pas approuvé ce site.
 - Un site disponible n'est pas adopté.
 - Un adoptant libère sa place si le site reste disponible sans lui et qu'il n'est pas parmi les 3 premiers.
@@ -126,22 +129,36 @@ Le tirage est volontairement imprévisible. Les URL de plusieurs pairs se cumule
 
 ## 8. Cycle 24 h
 
-Au lancement ou périodiquement, si la tête a plus de 24 h. Pour le désigné :
+Au lancement ou périodiquement, si la tête a plus de 24 h (plus longtemps pour un site qui ne change pas, § 9). Pour le désigné :
 
 1. relire robots.txt, TDMRep et le sitemap ;
 2. `lastmod` inchangé : page non redemandée ;
 3. sinon, requête conditionnelle (`If-None-Match`, `If-Modified-Since`) : 304, on garde ; 200, on nettoie et on compare l'empreinte ;
 4. sans `lastmod` : requête conditionnelle à chaque cycle ;
-5. **revalidation** : chaque jour, les URL telles que `SHA-256(url) mod 30 = jour mod 30` sont redemandées, donc chaque page est revue au moins une fois par mois ;
+5. **revalidation** : chaque URL a son jour, `SHA-256(url) mod 30 = jour mod 30`, et est redemandée à la première lecture à partir de ce jour, donc chaque page est revue au moins une fois par mois ;
 6. écrire le diff et le checkpoint.
 
 Suppression : URL sortie de la sélection, réponse 404 ou 410, ou refus nouveau (§ 4).
 Garde-fous : sitemap injoignable, on garde la copie. Sitemap qui perd plus de 50 % de ses URL d'un coup, on attend le cycle suivant.
 Un premier crawl de 5 000 pages à 1 requête par seconde prend environ 1 h 25.
 
-## 9. Audit
+## 9. Journal et adaptation hebdomadaire
 
-Chaque décision est journalisée localement : heure, `siteId`, semaine, pairs éligibles, mon rang, disponibilité, décision, raison. Un auditeur recalcule les scores. À entrées égales, décision égale ; il n'y a pas de consensus.
+Le programme note ce qu'il observe et ajuste la semaine suivante. Tout reste dans le dossier de données, **rien n'est transmis** :
+
+| Fichier | Contenu |
+|---|---|
+| `observations/<semaine>.json` | lectures (pages, pages changées), refus, noms des sites demandés sans être suivis |
+| `weights.json` | rythme de chaque site cette semaine et la précédente |
+| `refused.json` | sites écartés, avec la date du prochain essai |
+
+- **Rythme.** En fin de semaine : un site dont une page au moins a changé est lu chaque jour ; un site inchangé passe à 2, puis 4, puis 7 jours. Une première lecture ne compte pas. Les sites qui changent le plus passent en premier.
+- **Vérification quotidienne.** Quand un site est lu moins d'une fois par jour, son `robots.txt`, son `tdmrep.json` et son sitemap sont relus chaque jour, sans aucune page. Si une règle touche une page gardée, ou si le sitemap ajoute, retire ou redate une URL, le site est relu aussitôt. Seul un changement que le sitemap n'annonce pas attend la lecture suivante, 7 jours au plus.
+- **Sites écartés.** Après un refus : nouvel essai dans 7 jours, puis 14, puis 28. Le bouton « Actualiser » essaie tout de suite.
+- **Demande.** Seul le nom d'hôte est gardé, jamais la recherche. Ces sites sont proposés dans l'interface.
+- Huit semaines sont conservées. « Ne plus suivre » efface aussi les traces du site.
+
+Avec le P2P s'ajouteront le service des pairs, leurs relevés de disponibilité et le journal de chaque décision (pairs éligibles, rang, raison), pour qu'un auditeur la recalcule. À entrées égales, décision égale ; il n'y a pas de consensus.
 
 ## 10. Sybil : accepté par design
 

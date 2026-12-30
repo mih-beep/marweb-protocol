@@ -40,7 +40,7 @@ Le mécanisme :
 1. Un utilisateur donne une **URL de sitemap** (`lemonde.fr/sitemap.xml`)
 2. Le **crawler** fait un BFS sur le sitemap, crawle le site, nettoie et structure les pages
 3. Le résultat est stocké localement dans un fichier **`.marweb`** (conteneur binaire : ZIP, CBOR, hashes, checkpoints, Merkle tree)
-4. Un **cycle de 24h** rafraîchit : `lastmod` du sitemap et requêtes HTTP conditionnelles détectent les changements ; Merkle et diffs évitent de rééchanger l'inchangé entre pairs
+4. Un **cycle de 24h** (pages revues moins souvent si rien ne bouge, `docs/CRAWLER.md`, § 9) rafraîchit : `lastmod` du sitemap et requêtes HTTP conditionnelles détectent les changements ; Merkle et diffs évitent de rééchanger l'inchangé entre pairs
 5. Un **réseau P2P** distribue les fichiers entre pairs
 6. Chaque pair héberge **10 URLs max** (10 sitemaps = 10 sites)
 7. Le **crawl intelligent** désigne 3 pairs par site pour le crawler ; les autres téléchargent chez eux
@@ -148,11 +148,14 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 - [x] Anti-manipulation : annonces signées (`src/announce.ts`), contrôle à la source, comparaison des copies
 - [x] Documentation dans `docs/CRAWLER.md`
 - [x] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 13)
+- [x] Journal hebdomadaire et adaptation (`src/observations.ts`, `docs/CRAWLER.md`, § 9)
+- [ ] Critères enrichis, v0.2 puis v0.3 : `docs/SCORING.md`, un à un et mesurés
 - [ ] Brancher cette logique sur le réseau (priorité 4)
 
 ### Priorité 4 — La couche P2P
 
 - [ ] `src/p2p.ts` : découverte, serve/request
+- [ ] Réciprocité : sans partage activé, aucun téléchargement depuis les pairs
 - [ ] Découverte par gossip simple, sans DHT en v0.1 ; limite NAT documentée
 - [ ] Disponibilité des URL (pour le crawl intelligent)
 - [ ] Gestion : conflits, versions, manquants

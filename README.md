@@ -22,7 +22,8 @@ sitemap URL → crawl → clean → signed .marweb file → local search → you
 | Crawler (sitemap → signed copy) | implemented, tested against a fake site only |
 | Local search, REST API, MCP ([TOOL.md](docs/TOOL.md)) | implemented; MCP tried with the official Python SDK, not yet with an AI application |
 | Web interface ([WEB_UI.md](docs/WEB_UI.md)) | implemented, tried against a fake site |
-| Daily refresh | implemented; runs while the program runs |
+| Automatic refresh | implemented; runs while the program runs |
+| Weekly adaptation: reading pace, sites set aside, sites asked for ([SCORING.md](docs/SCORING.md)) | implemented, tested over simulated weeks |
 | Designation, adoption, copy checks ([CRAWLER.md](docs/CRAWLER.md)) | logic implemented and tested, no network |
 | Peer-to-peer transport | not implemented |
 
@@ -37,7 +38,7 @@ npm install
 npm run app
 ```
 
-The browser opens on a single field. Paste the address and press Enter: the site is read, it can be searched from the first pages on, and the copy is refreshed every day while the program runs. Up to 5,000 pages per site, newest first. Copies go to `~/.marweb` (`MARWEB_HOME` variable).
+The browser opens on a single field. Paste the address and press Enter: the site is read, it can be searched from the first pages on, and while the program runs the copy is kept up to date: the site is checked every day, and its pages are gone through less often when nothing changes. Up to 5,000 pages per site, newest first. Copies go to `~/.marweb` (`MARWEB_HOME` variable).
 
 **Connect an AI**: add the MCP server `http://127.0.0.1:6279/mcp` to the application that runs your model. It gets three read-only tools: `marweb_search`, `marweb_read`, `marweb_sites`. Scripts can use the REST API ([TOOL.md](docs/TOOL.md)).
 
@@ -66,8 +67,12 @@ Search looks only at your copies. If the answer is not there, it says so: no sil
 - Disk, for 10 sites, search index included: about 40 MB at 300 pages per site, about 600 MB at 5,000 (per site: a 17 MB copy and a 40 MB index, measured on test pages of 6,000 characters).
 - Coverage ceiling: 100,000 peers × 10 sites = 1,000,000 slots, so about 333,000 distinct sites with 3 copies of each.
 - The least available sites come first.
-- A daily refresh that only rewrites what changed.
+- A daily check that only rewrites what changed.
 - Sharing and adoption are **off by default**. Peers see your IP address when you share: [ANONYMITY.md](docs/ANONYMITY.md).
+
+**Reciprocity.** To access the URLs of other peers, you must enable sharing. Without sharing, you crawl your own 10 URLs and read them — alone. With sharing, you get the network's web, and you contribute yours. Reciprocity is the contract.
+
+Each peer still keeps 10 sites at most. This network is not implemented yet.
 
 ## The file
 

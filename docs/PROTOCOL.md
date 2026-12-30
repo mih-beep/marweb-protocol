@@ -179,4 +179,4 @@ Le lecteur refuse :
 
 ## 12. Tailles mesurées
 
-`npm run bench`, 5 000 pages d'environ 6 000 caractères de texte français technique : **17 Mo** par site, soit 3,5 Ko par page, index compris. Dix sites : environ 175 Mo. L'index de recherche, hors format, s'ajoute (`TOOL.md`, § 6).
+`npm run bench`, 5 000 pages d'environ 6 000 caractères de texte français technique : **17 Mo** par site, soit 3,5 Ko par page, index compris. Dix sites : environ 175 Mo de copies, et **environ 600 Mo avec l'index de recherche**, hors format (`TOOL.md`, § 6).

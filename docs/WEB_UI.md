@@ -12,7 +12,7 @@
 2. Un seul champ : « Colle l'adresse d'un sitemap (ou d'un site) ».
 3. Entrée. Pas de formulaire, pas de confirmation. La ligne du site avance : *sitemap trouvé → règles vérifiées → lecture des pages (412 / 5 000) → prêt*, avec un bouton **Arrêter**.
 4. **On peut chercher dès les premières pages.** Les pages sont lues du plus récent au plus ancien, dans l'ordre de la sélection (`CRAWLER.md`, § 3). Un crawl complet de 5 000 pages prend environ 1 h 25.
-5. Ensuite, mise à jour quotidienne sans rien faire.
+5. Ensuite, mise à jour sans rien faire : chaque site est vérifié chaque jour, ses pages revues moins souvent quand rien ne change (`CRAWLER.md`, § 9).
 
 Pendant le crawl, les pages vont dans un dossier de travail et dans l'index de recherche. Le `.marweb` signé est écrit à la fin de la passe. Un crawl interrompu reprend où il en était.
 
@@ -41,8 +41,8 @@ Les six écrans demandés tiennent en trois.
 
 | Vue | Contenu |
 |---|---|
-| **Accueil** | champ d'ajout, champ de recherche, liste des sites (à jour, vieux de X, en cours, refusé ; pages ; taille ; dernière mise à jour ; changements) |
-| **Fiche d'un site** | changements du dernier cycle, pages ignorées et pourquoi, actualiser, ne plus suivre ; « partager ce site » quand le P2P existera |
+| **Accueil** | champ d'ajout, champ de recherche, sites demandés mais pas suivis, liste des sites (à jour, vieux de X, en cours, refusé ; pages ; taille ; dernière mise à jour ; changements) |
+| **Fiche d'un site** | rythme de lecture, changements du dernier cycle, pages ignorées et pourquoi, actualiser, ne plus suivre ; « partager ce site » quand le P2P existera |
 | **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), applications autorisées, langue, « brancher mon IA » ; adoption et liste approuvée avec le P2P. Le port se règle au lancement (`--port`) |
 
 Rien sur le P2P tant qu'il n'existe pas : pas de boutons morts.
@@ -68,12 +68,13 @@ PATCH  /marweb/v1/settings
 
 ## 6. Ce qui est stocké
 
-Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<hôte>.<8 caractères du siteId>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
+Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<hôte>.<8 caractères du siteId>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `observations/`, `weights.json`, `refused.json` (`CRAWLER.md`, § 9), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
 
 ## 7. Limites
 
+- Disque : 10 sites pleins prennent environ 600 Mo, index de recherche compris.
 - Le jeton est placé dans la page. Sur une machine à plusieurs comptes, un autre compte peut charger la page et l'obtenir ; les lectures, elles, sont ouvertes à tout programme local. MARWEB est prévu pour une machine à un seul utilisateur.
-- Le cycle quotidien ne tourne que si le programme tourne. Au lancement, les sites de plus de 24 h sont mis à jour. Un démarrage avec l'ordinateur viendra plus tard, désactivé par défaut.
+- Le cycle quotidien ne tourne que si le programme tourne. Au lancement, les sites dont le délai est dépassé sont mis à jour. Un démarrage avec l'ordinateur viendra plus tard, désactivé par défaut.
 - **L'installation demande aujourd'hui Node, `git clone` et `npm install` : c'est un parcours de développeur.** Pour que n'importe qui n'ait qu'à coller une URL, il faudra un programme à double-cliquer, à prévoir après la v0.1.
 
 ## 8. Ordre de code proposé

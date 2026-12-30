@@ -14,7 +14,7 @@ Les sites qu'on suit disent qui on est : opinions, santé, religion, métier.
 | ton fournisseur d'accès, ton réseau | les sites que tu contactes | idem |
 | un pair avec qui tu échanges | ton adresse IP, les sites que tu annonces, sers ou lui demandes | partage activé |
 | quiconque reçoit un `.marweb` que tu as signé | le site, la date, la clé de signature | à tout moment |
-| quelqu'un qui accède à ta machine | la liste des sites, les copies, le journal des décisions | à tout moment |
+| quelqu'un qui accède à ta machine | la liste des sites, les copies, le journal hebdomadaire (dont les sites demandés) | à tout moment |
 
 Les **recherches** ne sortent pas de la machine (`TOOL.md`). Le modèle d'IA ou l'application qui les fait suit ses propres règles.
 

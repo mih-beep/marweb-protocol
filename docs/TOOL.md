@@ -36,6 +36,7 @@ GET /marweb/v1/search?q=retraites&site=example.org&sort=date&limit=5
 GET /marweb/v1/page?hash=…
 GET /marweb/v1/sites
 GET /marweb/v1/tool        définition de marweb_search pour l'appel de fonctions
+GET /marweb/v1/asked       sites demandés mais pas suivis (jeton exigé : pour l'interface)
 ```
 
 | Paramètre | Défaut | Sens |
@@ -82,6 +83,8 @@ Sans résultat :
 ```
 
 `reason` : `no_match`, `site_not_followed`, `crawl_in_progress`, `site_refused`.
+
+Avec `site_not_followed`, le nom du site est noté sur la machine pour être proposé dans l'interface. La recherche elle-même n'est pas gardée.
 
 ## 5. La date de publication
 

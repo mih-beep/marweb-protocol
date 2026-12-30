@@ -22,7 +22,8 @@ URL de sitemap → crawl → nettoyage → fichier .marweb signé → recherche 
 | Crawler (sitemap → copie signée) | codé, testé sur un faux site seulement |
 | Recherche locale, API REST, MCP ([TOOL.md](docs/TOOL.md)) | codés ; MCP essayé avec le SDK officiel Python, pas encore avec une application d'IA |
 | Interface web ([WEB_UI.md](docs/WEB_UI.md)) | codée, essayée sur un faux site |
-| Mise à jour quotidienne | codée ; elle tourne tant que le programme tourne |
+| Mise à jour automatique | codée ; elle tourne tant que le programme tourne |
+| Adaptation hebdomadaire : rythme de lecture, sites écartés, sites demandés ([SCORING.md](docs/SCORING.md)) | codée, testée sur des semaines simulées |
 | Désignation, adoption, contrôle des copies ([CRAWLER.md](docs/CRAWLER.md)) | logique codée et testée, sans réseau |
 | Transport pair à pair | pas codé |
 
@@ -37,7 +38,7 @@ npm install
 npm run app
 ```
 
-Le navigateur s'ouvre sur un seul champ. Tu colles l'adresse, tu appuies sur Entrée : le site est lu, on peut y chercher dès les premières pages, et la copie est mise à jour chaque jour tant que le programme tourne. Jusqu'à 5 000 pages par site, les plus récentes d'abord. Les copies vont dans `~/.marweb` (variable `MARWEB_HOME`).
+Le navigateur s'ouvre sur un seul champ. Tu colles l'adresse, tu appuies sur Entrée : le site est lu, on peut y chercher dès les premières pages, et tant que le programme tourne la copie reste à jour : le site est vérifié chaque jour, et ses pages sont revues moins souvent quand rien ne change. Jusqu'à 5 000 pages par site, les plus récentes d'abord. Les copies vont dans `~/.marweb` (variable `MARWEB_HOME`).
 
 **Brancher une IA** : ajoute le serveur MCP `http://127.0.0.1:6279/mcp` à l'application qui fait tourner ton modèle. Elle reçoit trois outils de lecture : `marweb_search`, `marweb_read`, `marweb_sites`. Les scripts peuvent utiliser l'API REST ([TOOL.md](docs/TOOL.md)).
 
@@ -66,8 +67,12 @@ La recherche ne lit que tes copies. Si la réponse n'y est pas, elle le dit : pa
 - Disque, pour 10 sites, index de recherche compris : environ 40 Mo à 300 pages par site, environ 600 Mo à 5 000 (par site : 17 Mo de copie et 40 Mo d'index, mesurés sur des pages de test de 6 000 caractères).
 - Plafond de couverture : 100 000 pairs × 10 sites = 1 000 000 d'emplacements, soit environ 333 000 sites distincts avec 3 copies de chacun.
 - Les sites les moins disponibles passent en premier.
-- Une mise à jour quotidienne qui ne réécrit que ce qui a changé.
+- Une vérification quotidienne qui ne réécrit que ce qui a changé.
 - Le partage et l'adoption sont **désactivés par défaut**. Quand tu partages, les pairs voient ton adresse IP : [ANONYMITY.md](docs/ANONYMITY.md).
+
+**Réciprocité.** Pour accéder aux URLs des autres pairs, il faut activer le partage. Sans partage, tu crawles tes 10 URLs et tu les lis — seul. Avec partage, tu obtiens le web du réseau, et tu apportes le tien. La réciprocité est le contrat.
+
+Chaque pair garde toujours 10 sites au maximum. Ce réseau n'est pas encore codé.
 
 ## Le fichier
 
