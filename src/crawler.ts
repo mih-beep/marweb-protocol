@@ -92,8 +92,13 @@ export interface CrawlResult {
   mark: string;
   /** A page could not be fetched for a passing reason and is worth another try. */
   incomplete: boolean;
-  /** Null when every selected page was handled. */
-  stopped: null | 'aborted' | 'blocked' | 'rate-limited' | 'shrunk';
+  /** The last network error met, in the words of the system, to help tell a cut connection from a block. */
+  networkError: string | null;
+  /**
+   * Null when every selected page was handled. 'blocked': the site answered
+   * with refusals. 'unreachable': it stopped answering, and nothing says why.
+   */
+  stopped: null | 'aborted' | 'blocked' | 'unreachable' | 'rate-limited' | 'shrunk';
 }
 
 export interface Origin {
@@ -198,7 +203,11 @@ export interface Reader {
 }
 
 /** Everything that decides whether a page may be read and kept. Also used to check what peers send. */
-export function createReader(client: Client, now: () => Date = () => new Date()): Reader {
+export function createReader(
+  client: Client,
+  now: () => Date = () => new Date(),
+  onNetworkError?: (message: string) => void,
+): Reader {
   const origins = new Map<string, Promise<Origin>>();
   const originOf = (url: URL): Promise<Origin> => {
     let known = origins.get(url.origin);
@@ -240,6 +249,7 @@ export function createReader(client: Client, now: () => Date = () => new Date())
       if (error.reason === 'redirect') return (error.detail as SkipReason | undefined) ?? 'redirect';
       if (error.reason === 'too-large') return 'too-large';
       if (error.reason === 'blocked-address') return 'blocked-address';
+      onNetworkError?.(error.message);
       return 'network';
     }
     if (reply.status === 429) return 'rate-limited';
@@ -339,7 +349,9 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
   const limit = Math.min(options.maxPages ?? DEFAULT_PAGES, MAX_PAGES);
   const now = options.now ?? (() => new Date());
   const client = createClient({ ...options.network, signal: options.signal });
-  const { originOf, refusalFor, fetchPage } = createReader(client, now);
+  const { originOf, refusalFor, fetchPage } = createReader(client, now, (message) => {
+    result.networkError = message;
+  });
 
   const loadSitemap = sitemapLoader(client, { originOf, refusalFor });
 
@@ -391,7 +403,8 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
   };
 
   const result: CrawlResult = {
-    sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, mark: '', incomplete: false, stopped: null,
+    sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, mark: '', incomplete: false, networkError: null,
+    stopped: null,
   };
 
   try {
@@ -419,6 +432,8 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
     const journal = options.openJournal?.(result.sitemapUrl);
 
     let refusals = 0;
+    /** The current run of failures holds an explicit refusal (401 or 403). */
+    let denied = false;
     for (const [index, entry] of selected.entries()) {
       if (options.signal?.aborted) {
         result.stopped = 'aborted';
@@ -436,6 +451,7 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       } else {
         outcome = await fetchPage(entry, previous);
         failed = outcome === 'auth' || outcome === 'http-error' || outcome === 'network';
+        denied ||= outcome === 'auth';
         if (outcome === 'network' || outcome === 'http-error') result.incomplete = true;
         // A passing failure is not a deletion.
         if (previous && (outcome === 'network' || outcome === 'http-error')) outcome = previous;
@@ -455,10 +471,13 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
         options.onPage?.(result.sitemapUrl, outcome);
       }
       if (failed) refusals++;
-      else if (typeof outcome !== 'string') refusals = 0;
+      else if (typeof outcome !== 'string') {
+        refusals = 0;
+        denied = false;
+      }
       options.onProgress?.({ done: index + 1, total: selected.length, kept: result.pages.length });
       if (refusals >= (result.pages.length === 0 ? STOP_AFTER_REFUSALS.atStart : STOP_AFTER_REFUSALS.later)) {
-        result.stopped = 'blocked';
+        result.stopped = denied ? 'blocked' : 'unreachable';
         break;
       }
     }

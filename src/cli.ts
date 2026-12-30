@@ -78,13 +78,17 @@ async function main(): Promise<number> {
   summary(result);
 
   if (result.stopped !== null) {
-    const why = {
-      aborted: t('Interrompu.', 'Interrupted.'),
-      blocked: t('Le site bloque les accès automatiques : arrêt.', 'The site blocks automated access: stopped.'),
-      'rate-limited': t('Le site demande de ralentir : arrêt.', 'The site asks to slow down: stopped.'),
+    const cause = result.networkError ?? t('erreurs du serveur', 'server errors');
+    console.log({
+      aborted: t('Interrompu. Relance la même commande pour reprendre.', 'Interrupted. Run the same command to resume.'),
+      blocked: t('Le site refuse les accès automatiques : arrêt. MARWEB n’insiste pas.', 'The site refuses automated access: stopped. MARWEB does not insist.'),
+      unreachable: t(
+        `Le site ne répond plus (${cause}) : arrêt. Si ta connexion marche, il refuse sans doute les lectures automatiques : n’insiste pas.`,
+        `The site stopped answering (${cause}): stopped. If your connection works, it probably refuses automated reading: do not insist.`,
+      ),
+      'rate-limited': t('Le site demande de ralentir : arrêt. Relance la même commande plus tard.', 'The site asks to slow down: stopped. Run the same command later.'),
       shrunk: t('Le sitemap a perdu plus de la moitié de ses pages : la copie est gardée telle quelle.', 'The sitemap lost more than half of its pages: the copy is kept as it is.'),
-    }[result.stopped];
-    console.log(`${why} ${t('Relance la même commande pour reprendre.', 'Run the same command to resume.')}`);
+    }[result.stopped]);
     return result.stopped === 'aborted' ? 130 : 1;
   }
   if (result.pages.length === 0) {

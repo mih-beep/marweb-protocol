@@ -200,6 +200,21 @@ test('stops early on a site that blocks robots', async () => {
   }
 });
 
+test('a site that stops answering is not reported as one that refuses', async () => {
+  const paths = Array.from({ length: 12 }, (_, i) => `/p${i}`);
+  const site = await startSite((origin) => ({
+    '/sitemap.xml': urlset(origin, paths.map((p) => [p])),
+    ...Object.fromEntries(paths.map((p) => [p, { status: 500 }])),
+  }));
+  try {
+    const result = await crawl(site.origin, site.options);
+    assert.equal(result.stopped, 'unreachable');
+    assert.equal(result.skipped['http-error'], 5);
+  } finally {
+    await site.close();
+  }
+});
+
 test('private addresses are never contacted', async () => {
   const site = await startSite(() => ({}));
   const port = new URL(site.origin).port;

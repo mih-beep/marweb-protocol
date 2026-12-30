@@ -45,6 +45,8 @@ export interface SiteState {
   done: number;
   kept: number;
   skipped: Record<string, number>;
+  /** Readings in a row that ended because the site stopped answering. */
+  unanswered?: number;
   changes: { added: number; removed: number; modified: number } | null;
 }
 
@@ -470,10 +472,13 @@ export class Service {
     site.lastRunAt = this.now().toISOString();
     site.checkedAt = site.lastRunAt;
     site.skipped = result.skipped;
+    site.unanswered = result.stopped === 'unreachable' ? (site.unanswered ?? 0) + 1 : 0;
     if (result.stopped !== null) {
       site.status = 'failed';
       site.problem = result.stopped;
-      if (result.stopped === 'blocked') this.seen.refused(site.input, result.stopped);
+      // A refusal sets the site aside at once. Silence may be our own connection: only twice in a row does.
+      if (result.stopped === 'blocked' || site.unanswered >= 2) this.seen.refused(site.input, result.stopped);
+      if (result.stopped === 'unreachable') console.error(`${site.host}: ${result.networkError ?? 'server errors'}`);
       return;
     }
     if (result.pages.length === 0) {

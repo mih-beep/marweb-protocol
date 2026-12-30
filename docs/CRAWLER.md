@@ -49,7 +49,8 @@ Le « BFS au maximum pour les sites populaires » devient : **le plafond, pour t
 
 - **TDMRep** : un seul signal « réservé » suffit, même si le rapport du W3C permet à une page d'annuler le fichier. Dans `tdmrep.json`, la première règle qui correspond décide. Fichier illisible ou injoignable : on ne lit rien.
 - **Paywall** : aussi `article:content_tier` à `locked` ou `metered`, et un élément de classe `paywall`.
-- **Arrêt** : 5 refus d'affilée sans aucune page gardée (20 ensuite) et le crawl s'arrête.
+- **Arrêt** : 5 échecs d'affilée sans aucune page gardée (20 ensuite) et le crawl s'arrête. S'il y a un 401 ou un 403 dans la série, le site est dit **refusant** ; sinon (coupures, délais, erreurs 5xx), il est dit **injoignable** : on ne sait pas si c'est lui ou notre connexion.
+- **Limite** : des conditions d'utilisation écrites en texte, qui interdisent les robots sans le dire dans `robots.txt` ou TDMRep, ne sont pas lues. Le site ne peut alors se défendre qu'en coupant l'accès, et MARWEB s'arrête.
 - **Reprise** : un crawl interrompu reprend pendant 24 h. Un crawl inachevé n'est pas signé, car les pages manquantes passeraient pour supprimées.
 
 Le protocole ne garantit rien au-delà : voir `LEGAL.md`.
@@ -154,7 +155,7 @@ Le programme note ce qu'il observe et ajuste la semaine suivante. Tout reste dan
 
 - **Rythme.** En fin de semaine : un site dont une page au moins a changé est lu chaque jour ; un site inchangé passe à 2, puis 4, puis 7 jours. Une première lecture ne compte pas. Les sites qui changent le plus passent en premier.
 - **Vérification quotidienne.** Quand un site est lu moins d'une fois par jour, son `robots.txt`, son `tdmrep.json` et son sitemap sont relus chaque jour, sans aucune page. Si une règle touche une page gardée, ou si le sitemap ajoute, retire ou redate une URL, le site est relu aussitôt. Seul un changement que le sitemap n'annonce pas attend la lecture suivante, 7 jours au plus.
-- **Sites écartés.** Après un refus : nouvel essai dans 7 jours, puis 14, puis 28. Le bouton « Actualiser » essaie tout de suite.
+- **Sites écartés.** Après un refus, ou deux lectures de suite finies sur un site injoignable : nouvel essai dans 7 jours, puis 14, puis 28. Le bouton « Actualiser » essaie tout de suite.
 - **Demande.** Seul le nom d'hôte est gardé, jamais la recherche. Ces sites sont proposés dans l'interface.
 - Huit semaines sont conservées. « Ne plus suivre » efface aussi les traces du site.
 
