@@ -6,9 +6,10 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { crawl, CrawlRefused, DEFAULT_PAGES, toInputUrl, type CrawlResult, type RefusalReason } from './crawler.js';
+import { crawl, CrawlRefused, DEFAULT_PAGES, stillCurrent, toInputUrl, type CrawlResult, type RefusalReason } from './crawler.js';
 import { MAX_PAGES, readMarweb } from './format.js';
 import type { ClientOptions } from './net.js';
+import { Observations } from './observations.js';
 import { bareHost, SearchIndex, type Query, type Source } from './search.js';
 import { peerIdOf } from './signature.js';
 import {
@@ -33,6 +34,10 @@ export interface SiteState {
   problem: Problem | null;
   lastRunAt: string | null;
   lastSuccessAt: string | null;
+  /** When robots.txt and tdmrep.json were last read. */
+  checkedAt: string | null;
+  /** The sitemap of the last reading, summed up. Empty when a page is worth another try. */
+  mark: string | null;
   pages: number;
   bytes: number;
   found: number;
@@ -41,6 +46,13 @@ export interface SiteState {
   kept: number;
   skipped: Record<string, number>;
   changes: { added: number; removed: number; modified: number } | null;
+}
+
+/** A site with what the weekly journal decided for it. */
+export interface SiteView extends SiteState {
+  everyDays: number;
+  /** When a site that refused will be tried again. */
+  retryAt: string | null;
 }
 
 export interface Settings {
@@ -84,7 +96,10 @@ export class Service {
   private current: Settings = { maxPages: DEFAULT_PAGES, origins: [], language: '' };
   private readonly index: SearchIndex;
   private readonly queue: string[] = [];
-  private running: { id: string; controller: AbortController; cause?: StopCause } | null = null;
+  /** Queued sites to look at without reading their pages. */
+  private readonly ruleChecks = new Set<string>();
+  private running: { id: string; controller: AbortController; cause?: StopCause; check?: boolean } | null = null;
+  private readonly seen: Observations;
   private waiting: (() => void)[] = [];
   private timer: NodeJS.Timeout | null = null;
   private closed = false;
@@ -95,6 +110,7 @@ export class Service {
     this.now = options.now ?? (() => new Date());
     mkdirSync(options.dir, { recursive: true });
     this.index = new SearchIndex(join(options.dir, 'index.db'));
+    this.seen = new Observations(options.dir, this.now);
   }
 
   /** Loads what is on disk, resumes what was interrupted and starts the daily cycle. */
@@ -114,16 +130,36 @@ export class Service {
     this.timer.unref();
   }
 
-  /** Queues the sites whose last reading is more than a day old. */
+  /**
+   * Queues what is due: a reading, at the pace the last week suggests and the
+   * most changing sites first, or else the daily look at rules and sitemap.
+   */
   cycle(): void {
+    const now = this.now().getTime();
+    const due: { site: SiteState; churn: number }[] = [];
     for (const site of this.sitesList) {
-      const due = site.lastRunAt !== null && this.now().getTime() - Date.parse(site.lastRunAt) >= CYCLE_MS;
-      if (due && site.status !== 'stopped') this.enqueue(site);
+      if (site.lastRunAt === null || site.status === 'stopped') continue;
+      const aside = this.seen.setAside(site.input);
+      const waiting = aside !== null && now < Date.parse(aside.retryAt);
+      const { everyDays, churn } = this.seen.weight(site.input);
+      const interval = site.status === 'ready' ? everyDays * CYCLE_MS : CYCLE_MS;
+      if (!waiting && now - Date.parse(site.lastRunAt) >= interval) due.push({ site, churn });
+      else if (site.pages > 0 && now - Date.parse(site.checkedAt ?? site.lastRunAt) >= CYCLE_MS) this.enqueueCheck(site);
     }
+    for (const { site } of due.sort((a, b) => b.churn - a.churn)) this.enqueue(site);
   }
 
-  sites(): SiteState[] {
-    return structuredClone(this.sitesList);
+  sites(): SiteView[] {
+    return this.sitesList.map((site) => ({
+      ...structuredClone(site),
+      everyDays: this.seen.weight(site.input).everyDays,
+      retryAt: this.seen.setAside(site.input)?.retryAt ?? null,
+    }));
+  }
+
+  /** Sites searched for here and not followed. */
+  asked(): { site: string; times: number }[] {
+    return this.seen.suggestions(new Set(this.sitesList.map((s) => bareHost(s.host))));
   }
 
   settings(): Settings {
@@ -186,6 +222,7 @@ export class Service {
 
   stop(id: string): void {
     const site = this.find(id);
+    this.ruleChecks.delete(id);
     if (this.running?.id === id) {
       this.running.cause = 'user';
       this.running.controller.abort();
@@ -208,6 +245,8 @@ export class Service {
     this.sitesList = this.sitesList.filter((s) => s !== site);
     const at = this.queue.indexOf(id);
     if (at >= 0) this.queue.splice(at, 1);
+    this.ruleChecks.delete(id);
+    this.seen.forget(site.input);
     this.erase(site);
     this.save();
   }
@@ -219,6 +258,7 @@ export class Service {
       return { found: true, sources, notice };
     }
     const concerned = query.site ? this.sitesList.filter((s) => bareHost(s.host) === bareHost(query.site!)) : this.sitesList;
+    if (query.site && concerned.length === 0) this.seen.asked(bareHost(query.site));
     const reason =
       concerned.length === 0
         ? 'site_not_followed'
@@ -265,7 +305,7 @@ export class Service {
   private blank(input: string, host: string): SiteState {
     return {
       id: randomBytes(4).toString('hex'), input, host, sitemapUrl: null, addedAt: this.now().toISOString(),
-      status: 'queued', problem: null, lastRunAt: null, lastSuccessAt: null, pages: 0, bytes: 0, found: 0,
+      status: 'queued', problem: null, lastRunAt: null, lastSuccessAt: null, checkedAt: null, mark: null, pages: 0, bytes: 0, found: 0,
       selected: 0, done: 0, kept: 0, skipped: {}, changes: null,
     };
   }
@@ -295,12 +335,35 @@ export class Service {
   }
 
   private enqueue(site: SiteState): void {
-    if (this.closed || this.running?.id === site.id || this.queue.includes(site.id)) return;
+    if (this.closed || (this.running?.id === site.id && !this.running.check)) return;
+    // A waiting rules check becomes a full reading and keeps its place.
+    const upgraded = this.ruleChecks.delete(site.id);
+    if (!upgraded && this.queue.includes(site.id)) return;
     site.status = 'queued';
-    this.queue.push(site.id);
+    if (!upgraded) this.queue.push(site.id);
     this.save();
     // Deferred, so that the caller sees the site as queued.
     queueMicrotask(() => void this.pump());
+  }
+
+  /** The status of the site does not move: nothing visible happens unless a rule changed. */
+  private enqueueCheck(site: SiteState): void {
+    if (this.closed || this.running?.id === site.id || this.queue.includes(site.id)) return;
+    this.ruleChecks.add(site.id);
+    this.queue.push(site.id);
+    queueMicrotask(() => void this.pump());
+  }
+
+  /** True when a full reading is needed: a rule or the sitemap has changed. */
+  private async hasMoved(site: SiteState, signal: AbortSignal): Promise<boolean> {
+    const copy = site.sitemapUrl ? readCopy(this.options.dir, site.sitemapUrl) : null;
+    if (!copy) return false;
+    const current = await stillCurrent(
+      { sitemapUrl: copy.manifest.sitemapUrl, urls: copy.manifest.pages.map((p) => p.url), mark: site.mark ?? null },
+      { network: this.options.network, signal, maxPages: this.current.maxPages },
+    );
+    site.checkedAt = this.now().toISOString();
+    return !current;
   }
 
   private async pump(): Promise<void> {
@@ -312,16 +375,22 @@ export class Service {
       for (const done of this.waiting.splice(0)) done();
       return;
     }
-    this.running = { id: site.id, controller: new AbortController() };
+    const check = this.ruleChecks.delete(site.id);
+    this.running = { id: site.id, controller: new AbortController(), check };
+    let changed = false;
     try {
-      await this.read(site, this.running);
+      if (check) changed = await this.hasMoved(site, this.running.controller.signal);
+      else await this.read(site, this.running);
     } catch (error) {
-      // Nothing about one site may stop the others.
-      site.status = 'failed';
-      site.problem = 'error';
-      console.error(error);
+      // Nothing about one site may stop the others. An interrupted check is simply made later.
+      if (!this.running.controller.signal.aborted) {
+        site.status = 'failed';
+        site.problem = 'error';
+        console.error(error);
+      }
     } finally {
       this.running = null;
+      if (changed && !this.closed && this.sitesList.includes(site)) this.enqueue(site);
       if (!this.closed) this.save();
       if (this.closed) for (const done of this.waiting.splice(0)) done();
       else void this.pump();
@@ -347,6 +416,7 @@ export class Service {
         now: this.now,
         acceptShrink,
         previous: (sitemap) => heldPages(dir, sitemap),
+        lastReadAt: site.lastSuccessAt ? new Date(site.lastSuccessAt) : undefined,
         openJournal: (sitemap) => openJournal(dir, sitemap, this.now()),
         onPlan: ({ sitemapUrl, found, selected }) => {
           if (this.sitesList.some((s) => s !== site && s.sitemapUrl === sitemapUrl)) {
@@ -373,8 +443,10 @@ export class Service {
     } catch (error) {
       if (!(error instanceof CrawlRefused)) throw error;
       site.lastRunAt = this.now().toISOString();
+      site.checkedAt = site.lastRunAt;
       site.problem = error.reason;
       site.status = error.reason === 'robots' || error.reason === 'tdm' || error.reason === 'blocked' ? 'refused' : 'failed';
+      if (site.status === 'refused') this.seen.refused(site.input, error.reason);
       // A site that withdraws is taken off the disk.
       if (error.reason === 'robots' || error.reason === 'tdm') {
         this.erase(site);
@@ -396,10 +468,12 @@ export class Service {
       return;
     }
     site.lastRunAt = this.now().toISOString();
+    site.checkedAt = site.lastRunAt;
     site.skipped = result.skipped;
     if (result.stopped !== null) {
       site.status = 'failed';
       site.problem = result.stopped;
+      if (result.stopped === 'blocked') this.seen.refused(site.input, result.stopped);
       return;
     }
     if (result.pages.length === 0) {
@@ -418,6 +492,9 @@ export class Service {
       : { added: result.pages.length, removed: 0, modified: 0 };
     site.status = 'ready';
     site.lastSuccessAt = site.lastRunAt;
+    site.mark = result.incomplete ? '' : result.mark;
+    const changed = diff ? diff.added.length + diff.removed.length + diff.modified.length : 0;
+    this.seen.reading(site.input, { pages: result.pages.length, changed, first: !updated });
   }
 
   private load(): void {

@@ -105,6 +105,11 @@ export function createServer(options: { service: Service; token: string; appDir:
     if (method === 'GET') {
       if (path === 'search') return send(response, 200, service.search(parseQuery(Object.fromEntries(url.searchParams))));
       if (path === 'sites') return send(response, 200, { sites: service.sites(), max: MAX_SITES });
+      if (path === 'asked') {
+        // What was asked for is more telling than what is followed: the interface only.
+        if (!hasToken(request)) throw new HttpError(401, 'bad_token');
+        return send(response, 200, { asked: service.asked() });
+      }
       if (path === 'settings') return send(response, 200, service.settings());
       if (path === 'tool') return send(response, 200, functionDefinition);
       if (path === 'page') {

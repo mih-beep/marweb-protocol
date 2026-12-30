@@ -19,6 +19,9 @@ const TEXT = {
     paid: (n) => (n > 1 ? `${n} pages réservées aux abonnés ont été ignorées.` : '1 page réservée aux abonnés a été ignorée.'), unsigned: 'lecture en cours',
     suspicious: 'texte suspect retiré', published: 'publié le', modified: 'modifié le', fetched: 'lu le',
     offline: 'MARWEB ne répond plus. Est-il toujours lancé ?',
+    rhythm: 'Rythme de lecture', every: (n) => (n === 1 ? 'chaque jour' : `tous les ${n} jours`),
+    slowed: (n) => `Il change peu : ses pages sont revues tous les ${n} jours. Règles et sitemap sont vérifiés chaque jour.`,
+    retry: (d) => `Nouvel essai le ${d}.`, askedTitle: 'Demandés mais pas suivis', times: (n) => `${n} fois`, follow: 'Suivre',
     problem: {
       robots: 'Ce site refuse les robots comme MARWEB. Il n’est pas lu.',
       tdm: 'Ce site réserve ses droits sur la fouille de textes. Il n’est pas lu.',
@@ -60,6 +63,9 @@ const TEXT = {
     paid: (n) => (n === 1 ? '1 subscriber-only page was skipped.' : `${n} subscriber-only pages were skipped.`), unsigned: 'still being read',
     suspicious: 'suspicious text removed', published: 'published', modified: 'modified', fetched: 'read',
     offline: 'MARWEB is not answering. Is it still running?',
+    rhythm: 'Reading pace', every: (n) => (n === 1 ? 'every day' : `every ${n} days`),
+    slowed: (n) => `It changes little: its pages are gone through every ${n} days. Rules and sitemap are checked every day.`,
+    retry: (d) => `Next try on ${d}.`, askedTitle: 'Asked for, not followed', times: (n) => (n === 1 ? 'once' : `${n} times`), follow: 'Follow',
     problem: {
       robots: 'This site refuses robots such as MARWEB. It is not read.',
       tdm: 'This site reserves text and data mining rights. It is not read.',
@@ -89,6 +95,7 @@ const token = document.querySelector('meta[name="marweb-token"]').content;
 const $ = (selector) => document.querySelector(selector);
 let t = TEXT.fr;
 let sites = [];
+let asked = [];
 let max = 10;
 let shown = '';
 
@@ -103,7 +110,7 @@ async function api(method, path, body) {
   const write = method !== 'GET';
   const response = await fetch(`/marweb/v1/${path}`, {
     method,
-    headers: write ? { 'x-marweb-token': token, 'content-type': 'application/json' } : {},
+    headers: write ? { 'x-marweb-token': token, 'content-type': 'application/json' } : { 'x-marweb-token': token },
     body: write && method !== 'DELETE' ? JSON.stringify(body ?? {}) : undefined,
   });
   if (response.status === 204) return null;
@@ -167,6 +174,8 @@ function card(site) {
     h('p', {}, statusLine(site)),
     site.status === 'crawling' && site.selected ? h('progress', { max: site.selected, value: site.done }) : null,
     site.skipped.paywall ? h('p', { className: 'hint' }, t.paid(site.skipped.paywall)) : null,
+    site.status === 'ready' && site.everyDays > 1 ? h('p', { className: 'hint' }, t.slowed(site.everyDays)) : null,
+    !busy(site) && site.retryAt ? h('p', { className: 'hint' }, t.retry(date(site.retryAt))) : null,
     actions(site),
   );
 }
@@ -182,6 +191,7 @@ function sheet(site) {
       ...row(t.sitemap, site.sitemapUrl ?? site.input),
       ...row(t.size, size(site.bytes)),
       ...row(t.updated, date(site.lastRunAt)),
+      ...(site.status === 'ready' ? row(t.rhythm, t.every(site.everyDays)) : []),
       ...(site.changes ? row(t.changes, t.changed(site.changes)) : []),
     ),
     skipped.length ? h('h2', {}, t.skipped) : null,
@@ -190,15 +200,25 @@ function sheet(site) {
   ].filter(Boolean);
 }
 
+/** A site someone, often the AI, looked for here: following it stays the user's choice. */
+function suggestion({ site, times }) {
+  return h('li', {},
+    h('span', {}, `${site} · ${t.times(times)}`),
+    h('button', { type: 'button', className: 'quiet', onclick: () => add(site) }, t.follow),
+  );
+}
+
 /** Redraws only when something changed, so that a click is never lost. */
 function draw() {
   const view = location.hash.startsWith('#site/') ? 'site' : location.hash === '#settings' ? 'settings' : 'home';
   for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== view;
-  const signature = JSON.stringify([location.hash, sites, document.documentElement.lang, new Date().getHours()]);
+  const signature = JSON.stringify([location.hash, sites, asked, document.documentElement.lang, new Date().getHours()]);
   if (signature === shown) return;
   shown = signature;
   $('#slots').textContent = t.slots(sites.filter((s) => s.status !== 'refused').length, max);
   $('#sites').replaceChildren(...sites.map(card));
+  $('#asked').hidden = asked.length === 0;
+  $('#asked').replaceChildren(h('h2', {}, t.askedTitle), h('ul', {}, ...asked.map(suggestion)));
   const chosen = $('#scope').value;
   $('#scope').replaceChildren(
     h('option', { value: '' }, t.allSites),
@@ -215,6 +235,7 @@ function draw() {
 async function poll() {
   try {
     ({ sites, max } = await api('GET', 'sites'));
+    ({ asked } = await api('GET', 'asked'));
     draw();
     $('#add-error').dataset.offline && ($('#add-error').textContent = '');
   } catch {
@@ -236,17 +257,21 @@ function result(source) {
   return h('article', {}, h('h3', {}, link), h('p', { className: 'hint' }, notes.join(' · ')), h('p', { className: 'passage' }, source.passage));
 }
 
-$('#add').addEventListener('submit', async (event) => {
-  event.preventDefault();
+async function add(url) {
   delete $('#add-error').dataset.offline;
   $('#add-error').textContent = '';
   try {
-    await api('POST', 'sites', { url: $('#address').value });
+    await api('POST', 'sites', { url });
     $('#address').value = '';
     await poll();
   } catch (error) {
     $('#add-error').textContent = t.errors[error.code] ?? error.message;
   }
+}
+
+$('#add').addEventListener('submit', (event) => {
+  event.preventDefault();
+  void add($('#address').value);
 });
 
 $('#search').addEventListener('submit', async (event) => {

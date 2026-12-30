@@ -71,12 +71,31 @@ export function availability(selected: readonly string[], verified: ReadonlySet<
   return selected.filter((url) => verified.has(url)).length / selected.length;
 }
 
+export const WINDOW_MS = 7 * 24 * HOUR;
+
+/** One time I asked the holders of a site: the share of my selected URLs that a checked one served. */
+export interface Round {
+  at: number;
+  share: number;
+}
+
+/**
+ * Availability over the last seven days. Holders do not add up: three of them
+ * online one hour a week, at the same hour, make a site almost unavailable.
+ * That is also what corrects for poorly connected regions, without knowing
+ * where anyone is.
+ */
+export function availabilityOverTime(rounds: readonly Round[], now: Date): number {
+  const recent = rounds.filter((r) => r.at <= now.getTime() && now.getTime() - r.at < WINDOW_MS);
+  return recent.length === 0 ? 0 : recent.reduce((sum, r) => sum + r.share, 0) / recent.length;
+}
+
 export interface ApprovedSite {
   siteId: string;
-  /** URLs my own reading of the sitemap selects. */
-  selected: readonly string[];
-  /** URLs verified on peers (verify-copy.ts). */
-  verified: ReadonlySet<string>;
+  /** From `availability`, or from `availabilityOverTime` once rounds are recorded. */
+  availability: number;
+  /** Times it was searched for here while not followed. */
+  asked?: number;
   /** My identity for this site. */
   peerId: string;
   /** Peers known to have a free slot. */
@@ -91,8 +110,9 @@ export interface Adoption {
 }
 
 /**
- * Which approved sites my free slots take, the least available first. Adoption
- * is off unless the user turned it on, and only ever takes approved sites.
+ * Which approved sites my free slots take, the least available first and, within
+ * the same tenth, the most asked for. Adoption is off unless the user turned it
+ * on, and only ever takes approved sites.
  */
 export function adoptionPlan(input: { enabled: boolean; freeSlots: number; approved: readonly ApprovedSite[] }): Adoption[] {
   if (!input.enabled || input.freeSlots <= 0) return [];
@@ -100,11 +120,18 @@ export function adoptionPlan(input: { enabled: boolean; freeSlots: number; appro
     .map((site) => {
       const ranked = rankBy([site.peerId, ...site.freePeers], (id) => hashTuple('MARWEB/1:adopt', site.siteId, id));
       const rank = ranked.indexOf(site.peerId) + 1;
-      return { siteId: site.siteId, availability: availability(site.selected, site.verified), rank, waitMs: waitForRank(rank) };
+      return { siteId: site.siteId, availability: site.availability, asked: site.asked ?? 0, rank, waitMs: waitForRank(rank) };
     })
     .filter((a) => a.availability < AVAILABLE)
-    .sort((a, b) => a.availability - b.availability || (a.siteId < b.siteId ? -1 : 1))
-    .slice(0, input.freeSlots);
+    .sort(
+      (a, b) =>
+        Math.floor(a.availability * 10) - Math.floor(b.availability * 10) ||
+        b.asked - a.asked ||
+        a.availability - b.availability ||
+        (a.siteId < b.siteId ? -1 : 1),
+    )
+    .slice(0, input.freeSlots)
+    .map(({ asked: _asked, ...adoption }) => adoption);
 }
 
 /** An adopter frees its slot when the site stays available without it and it is not among the first three. */

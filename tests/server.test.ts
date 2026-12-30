@@ -69,6 +69,13 @@ const call = (method: string, path: string, options: { headers?: Record<string, 
 
 const write = { 'x-marweb-token': TOKEN, 'content-type': 'application/json' };
 
+test('what was asked for and not followed is for the interface only', async () => {
+  await call('GET', '/marweb/v1/search?q=budget&site=ailleurs.test');
+  assert.equal((await call('GET', '/marweb/v1/asked')).status, 401);
+  const listed = await call('GET', '/marweb/v1/asked', { headers: { 'x-marweb-token': TOKEN } });
+  assert.deepEqual(listed.json.asked, [{ site: 'ailleurs.test', times: 1 }]);
+});
+
 test('adding a site reads it, and it can be searched', async () => {
   const added = await call('POST', '/marweb/v1/sites', { headers: write, body: { url: site.origin } });
   assert.equal(added.status, 201);

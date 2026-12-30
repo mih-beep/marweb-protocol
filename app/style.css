@@ -47,6 +47,9 @@ button.quiet, .actions button { background: transparent; color: var(--ink); bord
 .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
 progress { width: 100%; accent-color: var(--accent); }
 .hint { color: var(--soft); font-size: .9rem; }
+.asked h2 { font-size: 1rem; margin: 1rem 0 .25rem; }
+.asked ul { list-style: none; padding: 0; margin: 0; }
+.asked li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .25rem 0; overflow-wrap: anywhere; }
 .error { color: var(--bad); }
 article { border-top: 1px solid var(--line); padding: .75rem 0; overflow-wrap: anywhere; }
 article h3 { margin: 0; font-size: 1.05rem; }

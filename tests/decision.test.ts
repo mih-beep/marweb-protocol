@@ -55,7 +55,7 @@ test('peers with a smaller cap, silent or excluded are left out', () => {
 
 test('adoption is off unless asked, takes only what is missing, and waits its turn', () => {
   const site = (id: string, verified: string[], freePeers: string[] = []) => ({
-    siteId: id, selected: ['u1', 'u2'], verified: new Set(verified), peerId: 'me', freePeers,
+    siteId: id, availability: availability(['u1', 'u2'], new Set(verified)), peerId: 'me', freePeers,
   });
   const approved = [site('held', ['u1', 'u2']), site('half', ['u1']), site('gone', [])];
   assert.deepEqual(adoptionPlan({ enabled: false, freeSlots: 5, approved }), []);

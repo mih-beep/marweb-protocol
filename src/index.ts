@@ -26,7 +26,7 @@ export type {
   PageEntry,
   PageInput,
 } from './format.js';
-export { crawl, CrawlRefused, createReader, DEFAULT_PAGES } from './crawler.js';
+export { crawl, CrawlRefused, createReader, DEFAULT_PAGES, stillCurrent } from './crawler.js';
 export type { Reader, CrawlOptions, CrawlResult, Journal, JournalEntry, Plan, Progress, RefusalReason, SkipReason } from './crawler.js';
 export { CLEANER_VERSION, extract } from './extract.js';
 export type { Extracted } from './extract.js';
@@ -37,6 +37,7 @@ export type { InclusionProof, Leaf, ProofStep } from './merkle.js';
 export { generateKeys, peerIdOf, publicKeyOf } from './signature.js';
 export type { KeyPair } from './signature.js';
 export * from './decision.js';
+export * from './observations.js';
 export { announceSite, readAnnouncement } from './announce.js';
 export type { SiteAnnouncement } from './announce.js';
 export { divergentUrls, holderOf, RECHECK_LIMIT, shareOnSource, sourceCheck, verifyHolder } from './verify-copy.js';

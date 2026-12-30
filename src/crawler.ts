@@ -77,6 +77,8 @@ export interface CrawlOptions {
   previous?: (sitemapUrl: string) => Map<string, PageInput> | null;
   /** Accept a sitemap that lost more than half of its pages since the last cycle. */
   acceptShrink?: boolean;
+  /** When the held copy was last read, so that the monthly review skips no page. */
+  lastReadAt?: Date;
   now?: () => Date;
 }
 
@@ -86,6 +88,10 @@ export interface CrawlResult {
   skipped: Partial<Record<SkipReason, number>>;
   found: number;
   selected: number;
+  /** Sums up the selection of this reading, for `stillCurrent`. */
+  mark: string;
+  /** A page could not be fetched for a passing reason and is worth another try. */
+  incomplete: boolean;
   /** Null when every selected page was handled. */
   stopped: null | 'aborted' | 'blocked' | 'rate-limited' | 'shrunk';
 }
@@ -95,9 +101,19 @@ export interface Origin {
   tdm: TdmRule[];
 }
 
-/** Every page is read again at least once a month, whatever the sitemap says. */
-export const dueForReview = (url: string, now: Date): boolean =>
-  Number.parseInt(sha256(url).slice(0, 8), 16) % 30 === Math.floor(now.getTime() / 86_400_000) % 30;
+/**
+ * Every page is read again at least once a month, whatever the sitemap says.
+ * Each page has its day in thirty; `since`, the last reading, catches the days
+ * that fell while the site was not read.
+ */
+export const dueForReview = (url: string, now: Date, since: Date = now): boolean => {
+  const day = (date: Date): number => Math.floor(date.getTime() / 86_400_000);
+  const today = day(now);
+  const first = Math.min(day(since) + 1, today);
+  if (today - first >= 29) return true;
+  const own = Number.parseInt(sha256(url).slice(0, 8), 16) % 30;
+  return (((own - first) % 30) + 30) % 30 <= today - first;
+};
 
 const LOGIN = /\/(log[-_]?in|sign[-_]?in|connexion|se[-_]connecter|auth|authenticate|account\/login|sso)(\/|\.|$)/i;
 
@@ -269,14 +285,10 @@ export function createReader(client: Client, now: () => Date = () => new Date())
   return { originOf, refusalFor, fetchPage };
 }
 
-export async function crawl(input: string, options: CrawlOptions = {}): Promise<CrawlResult> {
-  const limit = Math.min(options.maxPages ?? DEFAULT_PAGES, MAX_PAGES);
-  const now = options.now ?? (() => new Date());
-  const client = createClient({ ...options.network, signal: options.signal });
-  const { originOf, refusalFor, fetchPage } = createReader(client, now);
-
-  /** Fetches a sitemap file, under the same rules as any page. Returns where it really is. */
-  const loadSitemap = async (address: string): Promise<{ url: string; body: Buffer }> => {
+/** Fetches a sitemap file, under the same rules as any page. Returns where it really is. */
+const sitemapLoader =
+  (client: Client, { originOf, refusalFor }: Pick<Reader, 'originOf' | 'refusalFor'>) =>
+  async (address: string): Promise<{ url: string; body: Buffer }> => {
     const url = new URL(address);
     const { robots } = await originOf(url);
     if (!robots.allows(url)) throw new CrawlRefused('robots', `robots.txt forbids ${address}`);
@@ -290,6 +302,46 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
     if (status !== 200) throw new CrawlRefused('no-sitemap', `${address} answered ${status}`);
     return { url: reply.url, body: reply.body };
   };
+
+/** What a reading selects, summed up: the same mark means nothing was added, removed or redated. */
+const markOf = (entries: readonly SitemapEntry[]): string =>
+  sha256(entries.map((e) => `${e.url} ${e.lastmod ?? ''}`).sort().join('\n'));
+
+/**
+ * The daily look at a site read less often than that: robots.txt, tdmrep.json
+ * and the sitemap, no page. False when a rule now forbids something held, or
+ * when the sitemap has moved: the site is then read again, so that a withdrawal
+ * or a removal is applied as fast as ever.
+ */
+export async function stillCurrent(
+  held: { sitemapUrl: string; urls: Iterable<string>; mark: string | null },
+  options: Pick<CrawlOptions, 'network' | 'signal' | 'maxPages'> = {},
+): Promise<boolean> {
+  const client = createClient({ ...options.network, signal: options.signal });
+  const reader = createReader(client);
+  try {
+    for (const url of [held.sitemapUrl, ...held.urls]) {
+      if ((await reader.refusalFor(new URL(url))) !== null) return false;
+    }
+    if (held.mark === null) return true;
+    const load = sitemapLoader(client, reader);
+    const { entries } = await collectPages(held.sitemapUrl, async (url) => (await load(url)).body);
+    return markOf(selectPages(entries, Math.min(options.maxPages ?? DEFAULT_PAGES, MAX_PAGES))) === held.mark;
+  } catch (error) {
+    if (error instanceof FetchError && error.reason === 'aborted') throw error;
+    return false; // The full reading says what is wrong.
+  } finally {
+    client.close();
+  }
+}
+
+export async function crawl(input: string, options: CrawlOptions = {}): Promise<CrawlResult> {
+  const limit = Math.min(options.maxPages ?? DEFAULT_PAGES, MAX_PAGES);
+  const now = options.now ?? (() => new Date());
+  const client = createClient({ ...options.network, signal: options.signal });
+  const { originOf, refusalFor, fetchPage } = createReader(client, now);
+
+  const loadSitemap = sitemapLoader(client, { originOf, refusalFor });
 
   /**
    * The address may be a sitemap or just a site. Every peer must end up with the
@@ -338,7 +390,9 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
     throw new CrawlRefused('no-sitemap', `no sitemap found at ${address.origin}`);
   };
 
-  const result: CrawlResult = { sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, stopped: null };
+  const result: CrawlResult = {
+    sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, mark: '', incomplete: false, stopped: null,
+  };
 
   try {
     const address = toInputUrl(input);
@@ -347,6 +401,7 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
     const selected = selectPages(collected.entries, limit);
     result.found = collected.entries.length;
     result.selected = selected.length;
+    result.mark = markOf(selected);
     if (selected.length === 0) throw new CrawlRefused('no-sitemap', 'the sitemap lists no page of this site');
     const { robots } = await originOf(new URL(result.sitemapUrl));
     options.onPlan?.({
@@ -376,11 +431,12 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       if (known && known.lastmod === entry.lastmod) {
         // The rules may have changed since the page was fetched.
         outcome = (await refusalFor(new URL(entry.url))) ?? known.page ?? known.skip ?? 'empty';
-      } else if (previous && entry.lastmod !== null && previous.lastmod === entry.lastmod && !dueForReview(entry.url, now())) {
+      } else if (previous && entry.lastmod !== null && previous.lastmod === entry.lastmod && !dueForReview(entry.url, now(), options.lastReadAt)) {
         outcome = (await refusalFor(new URL(entry.url))) ?? previous;
       } else {
         outcome = await fetchPage(entry, previous);
         failed = outcome === 'auth' || outcome === 'http-error' || outcome === 'network';
+        if (outcome === 'network' || outcome === 'http-error') result.incomplete = true;
         // A passing failure is not a deletion.
         if (previous && (outcome === 'network' || outcome === 'http-error')) outcome = previous;
         else if (typeof outcome !== 'string') journal?.add({ url: entry.url, lastmod: entry.lastmod, page: outcome });
