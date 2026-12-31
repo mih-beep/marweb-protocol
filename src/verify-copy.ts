@@ -40,7 +40,7 @@ export function holderOf(copy: Marweb): Holder {
 export type SourceCheck = (url: string) => Promise<PageContent | 'refused' | 'unknown'>;
 
 export type Verdict =
-  | { ok: true; urls: Set<string> }
+  | { ok: true; urls: Set<string>; root: string; entries: PageEntry[] }
   | { ok: false; reason: 'bad-index' | 'nothing-in-common' | 'not-served' | 'differs-from-source' | 'source-unreadable' };
 
 const shuffled = <T>(items: readonly T[], random: () => number): T[] => {
@@ -124,8 +124,7 @@ export async function verifyHolder(input: {
     checks++;
     if (shareOnSource(content, source) >= BLOCKS_FOUND) passes++;
     // One confirmation on the first try is enough; after a miss, three out of five.
-    if (checks === 1 && passes === 1) return { ok: true, urls };
-    if (passes >= SECOND_ROUND.needed) return { ok: true, urls };
+    if ((checks === 1 && passes === 1) || passes >= SECOND_ROUND.needed) return { ok: true, urls, root, entries };
     if (checks >= SECOND_ROUND.checks) break;
   }
   return { ok: false, reason: checks === 0 ? 'source-unreadable' : 'differs-from-source' };

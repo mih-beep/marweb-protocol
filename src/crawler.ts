@@ -75,6 +75,11 @@ export interface CrawlOptions {
   onPage?: (sitemapUrl: string, page: PageInput) => void;
   /** Pages of the copy already held: the crawl then refreshes it instead of reading everything again. */
   previous?: (sitemapUrl: string) => Map<string, PageInput> | null;
+  /**
+   * Called once the pages are picked. Pages obtained elsewhere are used as they
+   * are when their lastmod matches; 'wait' stops here, to try again later.
+   */
+  obtain?: (sitemapUrl: string, entries: readonly SitemapEntry[]) => Promise<Map<string, PageInput> | 'wait'>;
   /** Accept a sitemap that lost more than half of its pages since the last cycle. */
   acceptShrink?: boolean;
   /** When the held copy was last read, so that the monthly review skips no page. */
@@ -92,13 +97,15 @@ export interface CrawlResult {
   mark: string;
   /** A page could not be fetched for a passing reason and is worth another try. */
   incomplete: boolean;
+  /** Pages taken from `obtain` rather than read at the source. */
+  obtained: number;
   /** The last network error met, in the words of the system, to help tell a cut connection from a block. */
   networkError: string | null;
   /**
    * Null when every selected page was handled. 'blocked': the site answered
    * with refusals. 'unreachable': it stopped answering, and nothing says why.
    */
-  stopped: null | 'aborted' | 'blocked' | 'unreachable' | 'rate-limited' | 'shrunk';
+  stopped: null | 'aborted' | 'blocked' | 'unreachable' | 'rate-limited' | 'shrunk' | 'waiting';
 }
 
 export interface Origin {
@@ -403,7 +410,7 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
   };
 
   const result: CrawlResult = {
-    sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, mark: '', incomplete: false, networkError: null,
+    sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, mark: '', incomplete: false, obtained: 0, networkError: null,
     stopped: null,
   };
 
@@ -429,6 +436,11 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       result.stopped = 'shrunk';
       return result;
     }
+    const obtained = (await options.obtain?.(result.sitemapUrl, selected)) ?? new Map<string, PageInput>();
+    if (obtained === 'wait') {
+      result.stopped = 'waiting';
+      return result;
+    }
     const journal = options.openJournal?.(result.sitemapUrl);
 
     let refusals = 0;
@@ -443,11 +455,17 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       let failed = false;
       const known = journal?.get(entry.url);
       const previous = held?.get(entry.url);
+      const offered = obtained.get(entry.url);
+      let fromElsewhere = false;
       if (known && known.lastmod === entry.lastmod) {
         // The rules may have changed since the page was fetched.
         outcome = (await refusalFor(new URL(entry.url))) ?? known.page ?? known.skip ?? 'empty';
       } else if (previous && entry.lastmod !== null && previous.lastmod === entry.lastmod && !dueForReview(entry.url, now(), options.lastReadAt)) {
         outcome = (await refusalFor(new URL(entry.url))) ?? previous;
+      } else if (offered && offered.lastmod === entry.lastmod) {
+        // My own rules still apply to a page someone else read.
+        outcome = (await refusalFor(new URL(entry.url))) ?? offered;
+        fromElsewhere = outcome === offered;
       } else {
         outcome = await fetchPage(entry, previous);
         failed = outcome === 'auth' || outcome === 'http-error' || outcome === 'network';
@@ -468,6 +486,7 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
         result.skipped[outcome] = (result.skipped[outcome] ?? 0) + 1;
       } else {
         result.pages.push(outcome);
+        if (fromElsewhere) result.obtained++;
         options.onPage?.(result.sitemapUrl, outcome);
       }
       if (failed) refusals++;

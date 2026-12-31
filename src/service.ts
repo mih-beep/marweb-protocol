@@ -1,26 +1,37 @@
 /**
  * The sites a user follows: adding one, crawling them one at a time, refreshing
- * them every day, and searching what is on disk. The web interface and the local
- * API are two doors to this.
+ * them every day, sharing those the user chose to share, and searching what is
+ * on disk. The web interface and the local API are two doors to this.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
+import { PEER_ADDRESS } from './announce.js';
 import { crawl, CrawlRefused, DEFAULT_PAGES, stillCurrent, toInputUrl, type CrawlResult, type RefusalReason } from './crawler.js';
-import { MAX_PAGES, readMarweb } from './format.js';
+import { availabilityOverTime, WINDOW_MS, type Round } from './decision.js';
+import { MAX_PAGES, readMarweb, type PageInput } from './format.js';
 import type { ClientOptions } from './net.js';
 import { Observations } from './observations.js';
+import { createPeerServer } from './peer-server.js';
 import { bareHost, SearchIndex, type Query, type Source } from './search.js';
+import type { SitemapEntry } from './sitemap.js';
 import { peerIdOf } from './signature.js';
 import {
   heldPages, openJournal, pagesOf, readCopy, removeCopy, removeHostCopies, saveCrawl, siteFile, stagedPages,
 } from './store.js';
+import { Swarm, type Offer } from './swarm.js';
 
 export const MAX_SITES = 10;
+export const PEER_PORT = 6281;
 const CYCLE_MS = 24 * 3600 * 1000;
 const CHECK_EVERY_MS = 10 * 60 * 1000;
+/** How often a site that waits for a copy from its designated peers is looked at again. */
+const WAIT_STEP_MS = 3600 * 1000;
 
-export type SiteStatus = 'queued' | 'crawling' | 'ready' | 'stopped' | 'refused' | 'failed';
+export type SiteStatus = 'queued' | 'crawling' | 'waiting' | 'ready' | 'stopped' | 'refused' | 'failed';
 export type Problem = RefusalReason | 'shrunk' | 'rate-limited' | 'empty' | 'error';
 
 export interface SiteState {
@@ -48,6 +59,16 @@ export interface SiteState {
   /** Readings in a row that ended because the site stopped answering. */
   unanswered?: number;
   changes: { added: number; removed: number; modified: number } | null;
+  /** Shared with peers. Off unless the user turns it on. */
+  shared?: boolean;
+  /** My place among those who share this site: 1 to 3 read the source. */
+  rank?: number;
+  /** Pages of the last reading that came from peers. */
+  obtained?: number;
+  /** When the wait for a copy from the designated peers began. */
+  waitingSince?: string | null;
+  /** What peers were checked to serve, over the last seven days. */
+  rounds?: Round[];
 }
 
 /** A site with what the weekly journal decided for it. */
@@ -55,6 +76,8 @@ export interface SiteView extends SiteState {
   everyDays: number;
   /** When a site that refused will be tried again. */
   retryAt: string | null;
+  /** Share of the pages that peers served when checked, over seven days. Null before any check. */
+  available: number | null;
 }
 
 export interface Settings {
@@ -62,6 +85,10 @@ export interface Settings {
   /** Extra web origins allowed to call the local API from a browser. */
   origins: string[];
   language: '' | 'fr' | 'en';
+  /** First peers to contact, as host:port. */
+  peers: string[];
+  /** host:port under which others reach this machine; '' to let the first contact tell. */
+  publicAddress: string;
 }
 
 export type SearchReply =
@@ -89,19 +116,26 @@ export interface ServiceOptions {
   dir: string;
   network?: Omit<ClientOptions, 'signal'>;
   now?: () => Date;
+  /** Where peers call, once a site is shared. */
+  peer?: { port?: number; host?: string };
 }
 
 type StopCause = 'user' | 'shutdown' | 'removed' | 'duplicate';
 
 export class Service {
   private sitesList: SiteState[] = [];
-  private current: Settings = { maxPages: DEFAULT_PAGES, origins: [], language: '' };
+  private current: Settings = { maxPages: DEFAULT_PAGES, origins: [], language: '', peers: [], publicAddress: '' };
   private readonly index: SearchIndex;
   private readonly queue: string[] = [];
   /** Queued sites to look at without reading their pages. */
   private readonly ruleChecks = new Set<string>();
   private running: { id: string; controller: AbortController; cause?: StopCause; check?: boolean } | null = null;
   private readonly seen: Observations;
+  private readonly swarm: Swarm;
+  private peerServer: Server | null = null;
+  private listening = Promise.resolve();
+  /** Sites the user asked to read now: they do not wait for peers. */
+  private readonly forced = new Set<string>();
   private waiting: (() => void)[] = [];
   private timer: NodeJS.Timeout | null = null;
   private closed = false;
@@ -113,6 +147,21 @@ export class Service {
     mkdirSync(options.dir, { recursive: true });
     this.index = new SearchIndex(join(options.dir, 'index.db'));
     this.seen = new Observations(options.dir, this.now);
+    this.swarm = new Swarm({
+      dir: options.dir,
+      network: options.network,
+      now: this.now,
+      shared: () =>
+        this.sitesList.flatMap((s) =>
+          // A site that refuses is not offered to anyone.
+          s.shared && s.sitemapUrl && s.status !== 'refused' && s.problem !== 'blocked'
+            ? [{ sitemapUrl: s.sitemapUrl, cap: this.current.maxPages }]
+            : [],
+        ),
+      contacts: () => this.current.peers,
+      address: () => this.current.publicAddress,
+      port: () => (this.peerServer?.address() as AddressInfo | null)?.port ?? null,
+    });
   }
 
   /** Loads what is on disk, resumes what was interrupted and starts the daily cycle. */
@@ -127,6 +176,7 @@ export class Service {
       }
       if (site.status === 'crawling' || site.status === 'queued') this.enqueue(site);
     }
+    void this.listen().then(() => this.swarm.gossip());
     this.cycle();
     this.timer = setInterval(() => this.cycle(), CHECK_EVERY_MS);
     this.timer.unref();
@@ -137,10 +187,15 @@ export class Service {
    * most changing sites first, or else the daily look at rules and sitemap.
    */
   cycle(): void {
+    if (this.peerServer) void this.swarm.gossip();
     const now = this.now().getTime();
     const due: { site: SiteState; churn: number }[] = [];
     for (const site of this.sitesList) {
       if (site.lastRunAt === null || site.status === 'stopped') continue;
+      if (site.status === 'waiting') {
+        if (now - Date.parse(site.lastRunAt) >= WAIT_STEP_MS) this.enqueue(site);
+        continue;
+      }
       const aside = this.seen.setAside(site.input);
       const waiting = aside !== null && now < Date.parse(aside.retryAt);
       const { everyDays, churn } = this.seen.weight(site.input);
@@ -156,7 +211,33 @@ export class Service {
       ...structuredClone(site),
       everyDays: this.seen.weight(site.input).everyDays,
       retryAt: this.seen.setAside(site.input)?.retryAt ?? null,
+      available: site.shared && site.rounds?.length ? availabilityOverTime(site.rounds, this.now()) : null,
     }));
+  }
+
+  /** What the user needs to know to be joined by another machine. */
+  peering(): { port: number | null; address: string | null; local: string[]; known: number } {
+    const port = (this.peerServer?.address() as AddressInfo | null)?.port ?? null;
+    if (port === null) return { port, address: null, local: [], known: this.swarm.size };
+    // What to type on another machine of the same network.
+    const local = Object.values(networkInterfaces())
+      .flatMap((list) => list ?? [])
+      .filter((i) => !i.internal && i.family === 'IPv4')
+      .map((i) => `${i.address}:${port}`);
+    return { port, address: this.swarm.address(), local, known: this.swarm.size };
+  }
+
+  /** Sharing is chosen site by site: it tells peers our address and that we hold the site. */
+  async share(id: string, on: boolean): Promise<void> {
+    const site = this.find(id);
+    site.shared = on;
+    if (!on) {
+      Object.assign(site, { rank: undefined, rounds: [], waitingSince: null });
+      if (site.status === 'waiting') this.enqueue(site);
+    }
+    this.save();
+    await this.listen();
+    if (on) void this.swarm.gossip(); // not waited for: an absent peer takes seconds to give up
   }
 
   /** Sites searched for here and not followed. */
@@ -189,14 +270,23 @@ export class Service {
           }
           return origin as string;
         });
+      } else if (key === 'peers') {
+        if (!Array.isArray(value) || value.length > 20 || !value.every((a) => typeof a === 'string' && PEER_ADDRESS.test(a))) {
+          bad('peers: at most 20 addresses as host:port');
+        }
+        next.peers = value as string[];
+      } else if (key === 'publicAddress') {
+        if (value !== '' && (typeof value !== 'string' || !PEER_ADDRESS.test(value))) bad('publicAddress: host:port');
+        next.publicAddress = value as string;
       } else bad(`unknown setting: ${key}`);
     }
     this.current = next;
     this.save();
+    if ('peers' in patch || 'publicAddress' in patch) void this.swarm.gossip();
     return this.settings();
   }
 
-  add(address: string): SiteState {
+  add(address: string, share = false): SiteState {
     let url: URL;
     try {
       url = toInputUrl(address);
@@ -213,13 +303,16 @@ export class Service {
       throw new ServiceError('site_limit', `already following ${MAX_SITES} sites`);
     }
     const site = this.blank(url.href, url.hostname);
+    if (share) site.shared = true;
     this.sitesList.push(site);
     this.enqueue(site);
     return structuredClone(site);
   }
 
   refresh(id: string): void {
-    this.enqueue(this.find(id));
+    const site = this.find(id);
+    this.forced.add(site.id);
+    this.enqueue(site);
   }
 
   stop(id: string): void {
@@ -233,6 +326,9 @@ export class Service {
     const at = this.queue.indexOf(id);
     if (at >= 0) {
       this.queue.splice(at, 1);
+      site.status = 'stopped';
+      this.save();
+    } else if (site.status === 'waiting') {
       site.status = 'stopped';
       this.save();
     }
@@ -249,8 +345,10 @@ export class Service {
     if (at >= 0) this.queue.splice(at, 1);
     this.ruleChecks.delete(id);
     this.seen.forget(site.input);
+    if (site.sitemapUrl) this.swarm.forget(site.sitemapUrl);
     this.erase(site);
     this.save();
+    void this.listen();
   }
 
   search(query: Query): SearchReply {
@@ -264,7 +362,7 @@ export class Service {
     const reason =
       concerned.length === 0
         ? 'site_not_followed'
-        : concerned.some((s) => s.status === 'queued' || s.status === 'crawling')
+        : concerned.some((s) => s.status === 'queued' || s.status === 'crawling' || s.status === 'waiting')
           ? 'crawl_in_progress'
           : concerned.every((s) => s.status === 'refused')
             ? 'site_refused'
@@ -286,6 +384,7 @@ export class Service {
     if (this.closed) return;
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
+    await this.listen();
     this.queue.length = 0;
     if (this.running) {
       this.running.cause = 'shutdown';
@@ -297,6 +396,35 @@ export class Service {
   }
 
   // --- internals ---------------------------------------------------------------------------------------------------------
+
+  /** Listens for peers while a site is shared, and only then. */
+  private async listen(): Promise<void> {
+    const wanted = !this.closed && this.sitesList.some((s) => s.shared);
+    if (!wanted) {
+      this.peerServer?.closeAllConnections();
+      this.peerServer?.close();
+      this.peerServer = null;
+      return;
+    }
+    if (this.peerServer) return this.listening;
+    const server = createPeerServer(this.swarm);
+    const port = this.options.peer?.port ?? PEER_PORT;
+    this.peerServer = server;
+    this.listening = new Promise<void>((done) => {
+      server.on('error', (error) => {
+        console.error(`peers: ${error.message}`);
+        if (this.peerServer === server) this.peerServer = null; // tried again at the next change
+        done();
+      });
+      server.listen({ port, host: this.options.peer?.host }, done);
+    });
+    return this.listening;
+  }
+
+  private recordRound(site: SiteState, share: number): void {
+    const at = this.now().getTime();
+    site.rounds = [...(site.rounds ?? []).filter((r) => at - r.at < WINDOW_MS), { at, share }];
+  }
 
   private find(id: string): SiteState {
     const site = this.sitesList.find((s) => s.id === id);
@@ -365,6 +493,14 @@ export class Service {
       { network: this.options.network, signal, maxPages: this.current.maxPages },
     );
     site.checkedAt = this.now().toISOString();
+    if (site.shared && current) {
+      await this.listen();
+      const offer = await this.swarm.collect(copy.manifest.sitemapUrl, copy.manifest.pages, {
+        cap: this.current.maxPages, download: false, signal,
+      });
+      site.rank = offer.rank;
+      this.recordRound(site, offer.share);
+    }
     return !current;
   }
 
@@ -402,6 +538,8 @@ export class Service {
   private async read(site: SiteState, run: NonNullable<Service['running']>): Promise<void> {
     const { dir } = this.options;
     const acceptShrink = site.problem === 'shrunk';
+    const forced = this.forced.delete(site.id);
+    if (site.shared) await this.listen();
     site.status = 'crawling';
     site.problem = null;
     site.done = 0;
@@ -420,6 +558,7 @@ export class Service {
         previous: (sitemap) => heldPages(dir, sitemap),
         lastReadAt: site.lastSuccessAt ? new Date(site.lastSuccessAt) : undefined,
         openJournal: (sitemap) => openJournal(dir, sitemap, this.now()),
+        obtain: site.shared ? (sitemap, entries) => this.obtain(site, sitemap, entries, forced, run.controller.signal) : undefined,
         onPlan: ({ sitemapUrl, found, selected }) => {
           if (this.sitesList.some((s) => s !== site && s.sitemapUrl === sitemapUrl)) {
             run.cause = 'duplicate';
@@ -471,6 +610,10 @@ export class Service {
     }
     site.lastRunAt = this.now().toISOString();
     site.checkedAt = site.lastRunAt;
+    if (result.stopped === 'waiting') {
+      site.status = 'waiting';
+      return;
+    }
     site.skipped = result.skipped;
     site.unanswered = result.stopped === 'unreachable' ? (site.unanswered ?? 0) + 1 : 0;
     if (result.stopped !== null) {
@@ -498,8 +641,37 @@ export class Service {
     site.status = 'ready';
     site.lastSuccessAt = site.lastRunAt;
     site.mark = result.incomplete ? '' : result.mark;
+    site.obtained = result.obtained;
+    site.waitingSince = null;
     const changed = diff ? diff.added.length + diff.removed.length + diff.modified.length : 0;
     this.seen.reading(site.input, { pages: result.pages.length, changed, first: !updated });
+    // Tell the peers about the new copy.
+    if (site.shared) await this.swarm.gossip(run.controller.signal);
+  }
+
+  /** The pages peers can give for one reading, or 'wait' while the designated peers have their turn. */
+  private async obtain(
+    site: SiteState,
+    sitemapUrl: string,
+    entries: readonly SitemapEntry[],
+    forced: boolean,
+    signal: AbortSignal,
+  ): Promise<Map<string, PageInput> | 'wait'> {
+    let offer: Offer;
+    try {
+      offer = await this.swarm.collect(sitemapUrl, entries, { cap: this.current.maxPages, download: true, signal });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      console.error(`peers: ${(error as Error).message}`);
+      return new Map(); // the source is read, as with no peer at all
+    }
+    site.rank = offer.rank;
+    this.recordRound(site, offer.share);
+    if (offer.role === 'download' && offer.pages.size === 0 && !forced) {
+      site.waitingSince ??= this.now().toISOString();
+      if (this.now().getTime() - Date.parse(site.waitingSince) < offer.waitMs) return 'wait';
+    }
+    return offer.pages;
   }
 
   private load(): void {

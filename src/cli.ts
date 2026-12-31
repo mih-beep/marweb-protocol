@@ -87,6 +87,7 @@ async function main(): Promise<number> {
         `The site stopped answering (${cause}): stopped. If your connection works, it probably refuses automated reading: do not insist.`,
       ),
       'rate-limited': t('Le site demande de ralentir : arrêt. Relance la même commande plus tard.', 'The site asks to slow down: stopped. Run the same command later.'),
+      waiting: t('En attente d’une copie chez les pairs.', 'Waiting for a copy from the peers.'), // never from the command line
       shrunk: t('Le sitemap a perdu plus de la moitié de ses pages : la copie est gardée telle quelle.', 'The sitemap lost more than half of its pages: the copy is kept as it is.'),
     }[result.stopped]);
     return result.stopped === 'aborted' ? 130 : 1;

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createServer } from './server.js';
-import { Service } from './service.js';
+import { PEER_PORT, Service } from './service.js';
 import { dataDir } from './store.js';
 
 export const DEFAULT_PORT = 6279;
@@ -33,10 +33,13 @@ function openBrowser(url: string): void {
   child.unref();
 }
 
-const { values } = parseArgs({ options: { port: { type: 'string' }, 'no-open': { type: 'boolean' } } });
+const { values } = parseArgs({
+  options: { port: { type: 'string' }, 'peer-port': { type: 'string' }, 'no-open': { type: 'boolean' } },
+});
 const port = Number(values.port ?? DEFAULT_PORT);
 const dir = dataDir();
-const service = new Service({ dir });
+// The second port is opened only when a site is shared.
+const service = new Service({ dir, peer: { port: Number(values['peer-port'] ?? PEER_PORT) } });
 const server = createServer({ service, token: readToken(dir), appDir: fileURLToPath(new URL('../app/', import.meta.url)) });
 
 server.on('error', (error: NodeJS.ErrnoException) => {

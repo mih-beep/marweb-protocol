@@ -64,6 +64,10 @@ export interface GetOptions {
   headers?: Record<string, string>;
   /** Returns a reason to refuse following a redirect, or null. */
   refuseRedirect?: (to: URL) => string | null | Promise<string | null>;
+  /** Sends a POST with this JSON instead of a GET. Only used between peers. */
+  post?: Buffer;
+  /** For a long download; the client's own limit otherwise. */
+  timeoutMs?: number;
 }
 
 export interface ClientOptions {
@@ -72,6 +76,8 @@ export interface ClientOptions {
   /** Base of the exponential backoff. */
   retryDelayMs?: number;
   timeoutMs?: number;
+  /** Tries per request, the first one included. */
+  attempts?: number;
   signal?: AbortSignal;
   /** For tests. */
   resolve?: (host: string) => Promise<string[]>;
@@ -95,6 +101,7 @@ export function createClient(options: ClientOptions = {}): Client {
   const minDelay = options.minDelayMs ?? 1000;
   const retryDelay = options.retryDelayMs ?? 2000;
   const timeout = options.timeoutMs ?? 20_000;
+  const attempts = options.attempts ?? ATTEMPTS;
   const allow = options.allowAddress ?? isPublicAddress;
   const resolve = options.resolve ?? (async (host: string) => (await lookup(host, { all: true })).map((a) => a.address));
   const agents = {
@@ -170,16 +177,19 @@ export function createClient(options: ClientOptions = {}): Client {
       };
       const outgoing = (protocol === 'https:' ? https : http).request(url, {
         agent: agents[protocol],
+        method: request.post ? 'POST' : 'GET',
         lookup: guardedLookup,
         signal: options.signal,
         headers: {
+          ...(request.post ? { 'content-type': 'application/json', 'content-length': request.post.length } : {}),
           'user-agent': USER_AGENT,
           accept: request.accept ?? '*/*',
           'accept-encoding': 'gzip, br',
           ...request.headers,
         },
       });
-      const timer = setTimeout(() => abort(new FetchError('timeout', `no answer in ${timeout} ms`)), timeout);
+      const limit = request.timeoutMs ?? timeout;
+      const timer = setTimeout(() => abort(new FetchError('timeout', `no answer in ${limit} ms`)), limit);
       outgoing.on('error', abort);
       outgoing.on('response', (response: IncomingMessage) => {
         const status = response.statusCode ?? 0;
@@ -207,7 +217,7 @@ export function createClient(options: ClientOptions = {}): Client {
         stream.on('error', abort);
         stream.on('end', () => finish(Buffer.concat(chunks)));
       });
-      outgoing.end();
+      outgoing.end(request.post);
     });
   }
 
@@ -223,13 +233,13 @@ export function createClient(options: ClientOptions = {}): Client {
       let wait = retryDelay * 2 ** (attempt - 1);
       try {
         const reply = await once(url, request);
-        if (!RETRY_STATUS.has(reply.status) || attempt === ATTEMPTS) return reply;
+        if (!RETRY_STATUS.has(reply.status) || attempt >= attempts) return reply;
         const asked = retryAfter(reply.headers['retry-after']);
         if (asked !== null && asked > MAX_RETRY_AFTER_MS) return reply;
         wait = Math.max(wait, asked ?? 0);
       } catch (error) {
         const retriable = error instanceof FetchError && (error.reason === 'network' || error.reason === 'timeout');
-        if (!retriable || attempt === ATTEMPTS) throw error;
+        if (!retriable || attempt >= attempts) throw error;
       }
       await sleep(wait);
     }

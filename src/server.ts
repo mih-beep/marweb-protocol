@@ -110,6 +110,10 @@ export function createServer(options: { service: Service; token: string; appDir:
         if (!hasToken(request)) throw new HttpError(401, 'bad_token');
         return send(response, 200, { asked: service.asked() });
       }
+      if (path === 'peers') {
+        if (!hasToken(request)) throw new HttpError(401, 'bad_token');
+        return send(response, 200, service.peering());
+      }
       if (path === 'settings') return send(response, 200, service.settings());
       if (path === 'tool') return send(response, 200, functionDefinition);
       if (path === 'page') {
@@ -122,7 +126,7 @@ export function createServer(options: { service: Service; token: string; appDir:
 
     // Everything below changes something.
     if (!hasToken(request)) throw new HttpError(401, 'bad_token');
-    const site = /^sites\/([0-9a-f]{8})(\/refresh|\/stop)?$/.exec(path);
+    const site = /^sites\/([0-9a-f]{8})(\/refresh|\/stop|\/share|\/unshare)?$/.exec(path);
     if (method === 'DELETE' && site && !site[2]) {
       service.remove(site[1]!);
       return send(response, 204);
@@ -136,7 +140,13 @@ export function createServer(options: { service: Service; token: string; appDir:
       if (error instanceof HttpError) throw error;
       throw new HttpError(400, 'bad_json');
     }
-    if (method === 'POST' && path === 'sites') return send(response, 201, service.add(String(body.url ?? '')));
+    if (method === 'POST' && path === 'sites') {
+      return send(response, 201, service.add(String(body.url ?? ''), body.share === true));
+    }
+    if (method === 'POST' && (site?.[2] === '/share' || site?.[2] === '/unshare')) {
+      await service.share(site[1]!, site[2] === '/share');
+      return send(response, 204);
+    }
     if (method === 'POST' && site?.[2] === '/refresh') {
       service.refresh(site[1]!);
       return send(response, 204);
