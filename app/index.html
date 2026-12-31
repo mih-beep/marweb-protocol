@@ -23,6 +23,7 @@
           <input id="address" name="address" autocomplete="off" spellcheck="false" autofocus required>
           <button data-t="add"></button>
         </div>
+        <label id="share-row" class="check" hidden><input id="share-new" type="checkbox"> <span data-t="shareNew"></span></label>
         <p id="add-error" class="error" role="alert"></p>
       </form>
 
@@ -60,6 +61,13 @@
         <label for="origins" data-t="origins"></label>
         <textarea id="origins" rows="3" spellcheck="false" placeholder="http://127.0.0.1:8080"></textarea>
         <p class="hint" data-t="originsHint"></p>
+        <label for="peers" data-t="peers"></label>
+        <textarea id="peers" rows="3" spellcheck="false" placeholder="192.168.1.12:6281"></textarea>
+        <p class="hint" data-t="peersHint"></p>
+        <label for="public" data-t="publicAddress"></label>
+        <input id="public" type="text" autocomplete="off" spellcheck="false">
+        <p class="hint" data-t="publicHint"></p>
+        <p id="peering" class="hint"></p>
         <button data-t="save"></button>
         <p id="saved" role="status"></p>
       </form>

@@ -1,6 +1,6 @@
 # MARWEB : anonymat des pairs
 
-> **Statut : validé le 29 décembre 2026. La clé par site est codée ; le partage ne l'est pas.**
+> **Statut : validé le 29 décembre 2026. La clé par site et le partage sont codés.**
 
 ## 1. Le problème
 
@@ -13,8 +13,9 @@ Les sites qu'on suit disent qui on est : opinions, santé, religion, métier.
 | le site d'origine | ton adresse IP, et qu'un robot MARWEB le lit | à chaque crawl, partage ou non |
 | ton fournisseur d'accès, ton réseau | les sites que tu contactes | idem |
 | un pair avec qui tu échanges | ton adresse IP, les sites que tu annonces, sers ou lui demandes | partage activé |
+| n'importe quel pair du réseau | ton adresse et les sites que tu partages, car les annonces sont relayées | partage activé |
 | quiconque reçoit un `.marweb` que tu as signé | le site, la date, la clé de signature | à tout moment |
-| quelqu'un qui accède à ta machine | la liste des sites, les copies, le journal hebdomadaire (dont les sites demandés) | à tout moment |
+| quelqu'un qui accède à ta machine | la liste des sites, les copies, le journal hebdomadaire (dont les sites demandés), les annonces reçues des pairs | à tout moment |
 
 Les **recherches** ne sortent pas de la machine (`TOOL.md`). Le modèle d'IA ou l'application qui les fait suit ses propres règles.
 

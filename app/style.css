@@ -58,3 +58,6 @@ article p { margin: .3rem 0; }
 dt { font-weight: 600; margin-top: .6rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
 pre { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: .75rem; overflow-x: auto; }
+.check { font-weight: 400; margin: .6rem 0 0; }
+.check[hidden] { display: none; }
+#public { width: 100%; }

@@ -150,17 +150,18 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 - [x] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 13)
 - [x] Journal hebdomadaire et adaptation (`src/observations.ts`, `docs/CRAWLER.md`, § 9)
 - [ ] Critères enrichis, v0.2 puis v0.3 : `docs/SCORING.md`, un à un et mesurés
-- [ ] Brancher cette logique sur le réseau (priorité 4)
+- [x] Brancher cette logique sur le réseau (priorité 4) ; l'adoption reste à faire
 
 ### Priorité 4 — La couche P2P
 
-- [ ] `src/p2p.ts` : découverte, serve/request
-- [ ] Réciprocité : sans partage activé, aucun téléchargement depuis les pairs
-- [ ] Découverte par gossip simple, sans DHT en v0.1 ; limite NAT documentée
-- [ ] Disponibilité des URL (pour le crawl intelligent)
-- [ ] Gestion : conflits, versions, manquants
-- [ ] Documentation dans `docs/P2P.md`
-- [ ] Tests : 2 pairs, 10 pairs, 100 pairs simulés
+- [x] `src/swarm.ts`, `src/peer-server.ts` : découverte, serve/request
+- [x] Réciprocité : sans partage activé, aucun téléchargement depuis les pairs
+- [x] Découverte par gossip simple, sans DHT en v0.1 ; limite NAT documentée
+- [x] Disponibilité des URL (pour le crawl intelligent)
+- [x] Gestion : conflits (la source tranche), versions, manquants
+- [x] Documentation dans `docs/P2P.md`
+- [ ] Tests : jusqu'à 4 pairs réels ; 10 et 100 pairs simulés restent à faire
+- [ ] Adoption (places libres, liste approuvée)
 
 ### Priorité 5 — Le cycle 24h
 
@@ -176,7 +177,7 @@ Ordre des blocs (`docs/WEB_UI.md`, § 8) : crawler, recherche et API, interface 
 
 - [x] API REST et MCP : `docs/TOOL.md`
 - [x] Interface web dans `app/` : `docs/WEB_UI.md`
-- [x] Anonymat des pairs, option retenue (`docs/ANONYMITY.md`) : une clé et une annonce par site. Le réglage de partage, désactivé par défaut, viendra avec le P2P
+- [x] Anonymat des pairs, option retenue (`docs/ANONYMITY.md`) : une clé et une annonce par site. Le réglage de partage est désactivé par défaut
 
 ---
 

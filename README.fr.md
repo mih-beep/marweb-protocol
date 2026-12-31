@@ -24,8 +24,8 @@ URL de sitemap → crawl → nettoyage → fichier .marweb signé → recherche 
 | Interface web ([WEB_UI.md](docs/WEB_UI.md)) | codée, essayée sur un faux site |
 | Mise à jour automatique | codée ; elle tourne tant que le programme tourne |
 | Adaptation hebdomadaire : rythme de lecture, sites écartés, sites demandés ([SCORING.md](docs/SCORING.md)) | codée, testée sur des semaines simulées |
-| Désignation, adoption, contrôle des copies ([CRAWLER.md](docs/CRAWLER.md)) | logique codée et testée, sans réseau |
-| Transport pair à pair | pas codé |
+| Partage entre pairs : désignation, contrôle des copies, disponibilité ([P2P.md](docs/P2P.md)) | codé ; essayé à plusieurs pairs sur une machine, pas encore entre deux machines |
+| Adoption de sites par les places libres | logique seule |
 
 ## Le geste
 
@@ -61,18 +61,27 @@ MARWEB ne lit donc que le web ouvert : les sites qui acceptent les robots et pub
 
 La recherche ne lit que tes copies. Si la réponse n'y est pas, elle le dit : pas de repli silencieux, pas d'appel en ligne.
 
-## Le réseau prévu
+## Le réseau
 
 - Chaque pair garde **10 sites** au maximum.
 - Disque, pour 10 sites, index de recherche compris : environ 40 Mo à 300 pages par site, environ 600 Mo à 5 000 (par site : 17 Mo de copie et 40 Mo d'index, mesurés sur des pages de test de 6 000 caractères).
 - Plafond de couverture : 100 000 pairs × 10 sites = 1 000 000 d'emplacements, soit environ 333 000 sites distincts avec 3 copies de chacun.
 - Les sites les moins disponibles passent en premier.
 - Une vérification quotidienne qui ne réécrit que ce qui a changé.
-- Le partage et l'adoption sont **désactivés par défaut**. Quand tu partages, les pairs voient ton adresse IP : [ANONYMITY.md](docs/ANONYMITY.md).
+- Le partage et l'adoption sont **désactivés par défaut** (l'adoption n'est pas encore codée). Quand tu partages, les pairs voient ton adresse IP : [ANONYMITY.md](docs/ANONYMITY.md).
 
 **Réciprocité.** Pour accéder aux URLs des autres pairs, il faut activer le partage. Sans partage, tu crawles tes 10 URLs et tu les lis — seul. Avec partage, tu obtiens le web du réseau, et tu apportes le tien. La réciprocité est le contrat.
 
-Chaque pair garde toujours 10 sites au maximum. Ce réseau n'est pas encore codé.
+Chaque pair garde toujours 10 sites au maximum.
+
+**Essayer le partage sur une machine**, avec deux terminaux :
+
+```bash
+npm run app
+MARWEB_HOME=~/.marweb-b npm run app -- --port 6280 --peer-port 6282
+```
+
+Dans les réglages de chaque application, saisis l'adresse de l'autre (`127.0.0.1:6282` dans la première, `127.0.0.1:6281` dans la seconde), ajoute le même site des deux côtés et clique sur « Partager ».
 
 ## Le fichier
 

@@ -22,6 +22,16 @@ const TEXT = {
     rhythm: 'Rythme de lecture', every: (n) => (n === 1 ? 'chaque jour' : `tous les ${n} jours`),
     slowed: (n) => `Il change peu : ses pages sont revues tous les ${n} jours. Règles et sitemap sont vérifiés chaque jour.`,
     retry: (d) => `Nouvel essai le ${d}.`, askedTitle: 'Demandés mais pas suivis', times: (n) => `${n} fois`, follow: 'Suivre',
+    share: 'Partager', unshare: 'Ne plus partager', shareNew: 'Partager ce site avec les pairs (ils verront ton adresse IP)',
+    confirmShare: (s) => `Partager ${s} ? Les pairs verront ton adresse IP, sauront que tu as ce site et pourront en télécharger les pages depuis ta machine. MARWEB ouvrira un port sur cette machine.`,
+    waiting: 'En attente d’une copie chez les pairs', readNow: 'Lire maintenant', sharing: 'Partage', yes: 'oui', no: 'non',
+    shared: 'Partagé', rank: (r) => (r <= 3 ? `rang ${r} : tu lis le site à la source` : `rang ${r} : tu reçois les pages des autres`),
+    onPeers: (p) => `${p} % des pages vérifiées chez les pairs (7 jours)`, available: 'Chez les pairs', received: 'Reçues des pairs',
+    noPeer: 'Aucun pair connu : ajoute une adresse dans les réglages.', fromPeer: 'reçu d’un pair',
+    peers: 'Pairs à contacter (une adresse hôte:port par ligne)', peersHint: 'Il suffit d’un pair : les autres se découvrent par lui. Sur une même machine ou un même réseau, mets l’adresse de l’autre des deux côtés.',
+    publicAddress: 'Mon adresse vue par les autres (facultatif)', publicHint: 'À remplir derrière une box ou une redirection de port, sous la forme hôte:port.',
+    listening: (p) => `MARWEB écoute les pairs sur le port ${p}.`, local: (l) => `Sur ton réseau : ${l}`, known: (n) => `Annonces reçues : ${n}.`,
+    silent: 'Rien n’écoute : aucun site n’est partagé.',
     problem: {
       robots: 'Ce site refuse les robots comme MARWEB. Il n’est pas lu.',
       tdm: 'Ce site réserve ses droits sur la fouille de textes. Il n’est pas lu.',
@@ -42,7 +52,7 @@ const TEXT = {
     },
     errors: {
       bad_address: 'Ce n’est pas une adresse web.', site_limit: 'Tu suis déjà 10 sites. Lequel remplacer ?',
-      bad_settings: 'Réglage refusé : vérifie les adresses (exemple : http://127.0.0.1:8080).', bad_argument: 'Écris ce que tu cherches.',
+      bad_settings: 'Réglage refusé : vérifie les adresses (application : http://127.0.0.1:8080 ; pair : 127.0.0.1:6281).', bad_argument: 'Écris ce que tu cherches.',
     },
   },
   en: {
@@ -66,6 +76,16 @@ const TEXT = {
     rhythm: 'Reading pace', every: (n) => (n === 1 ? 'every day' : `every ${n} days`),
     slowed: (n) => `It changes little: its pages are gone through every ${n} days. Rules and sitemap are checked every day.`,
     retry: (d) => `Next try on ${d}.`, askedTitle: 'Asked for, not followed', times: (n) => (n === 1 ? 'once' : `${n} times`), follow: 'Follow',
+    share: 'Share', unshare: 'Stop sharing', shareNew: 'Share this site with peers (they will see your IP address)',
+    confirmShare: (s) => `Share ${s}? Peers will see your IP address, know that you hold this site, and be able to download its pages from your machine. MARWEB will open a port on this machine.`,
+    waiting: 'Waiting for a copy from the peers', readNow: 'Read now', sharing: 'Sharing', yes: 'yes', no: 'no',
+    shared: 'Shared', rank: (r) => (r <= 3 ? `rank ${r}: you read the site at the source` : `rank ${r}: you receive the pages from others`),
+    onPeers: (p) => `${p}% of the pages checked with peers (7 days)`, available: 'With peers', received: 'Received from peers',
+    noPeer: 'No peer known: add an address in the settings.', fromPeer: 'received from a peer',
+    peers: 'Peers to contact (one host:port address per line)', peersHint: 'One peer is enough: the others are found through it. On one machine or one network, give each the address of the other.',
+    publicAddress: 'My address as others see it (optional)', publicHint: 'Needed behind a router or a port forward, as host:port.',
+    listening: (p) => `MARWEB listens for peers on port ${p}.`, local: (l) => `On your network: ${l}`, known: (n) => `Announcements received: ${n}.`,
+    silent: 'Nothing is listening: no site is shared.',
     problem: {
       robots: 'This site refuses robots such as MARWEB. It is not read.',
       tdm: 'This site reserves text and data mining rights. It is not read.',
@@ -86,7 +106,7 @@ const TEXT = {
     },
     errors: {
       bad_address: 'This is not a web address.', site_limit: 'You already follow 10 sites. Which one should go?',
-      bad_settings: 'Setting refused: check the addresses (example: http://127.0.0.1:8080).', bad_argument: 'Type what you are looking for.',
+      bad_settings: 'Setting refused: check the addresses (application: http://127.0.0.1:8080; peer: 127.0.0.1:6281).', bad_argument: 'Type what you are looking for.',
     },
   },
 };
@@ -96,6 +116,8 @@ const $ = (selector) => document.querySelector(selector);
 let t = TEXT.fr;
 let sites = [];
 let asked = [];
+let peering = { port: null, address: null, local: [], known: 0 };
+let contacts = 0;
 let max = 10;
 let shown = '';
 
@@ -134,11 +156,13 @@ function size(bytes) {
   return `${number} ${document.documentElement.lang === 'fr' ? (big ? 'Mo' : 'Ko') : big ? 'MB' : 'KB'}`;
 }
 const busy = (site) => site.status === 'crawling' || site.status === 'queued';
+const percent = (share) => Math.floor(share * 100);
 
 function statusLine(site) {
   if (site.status === 'queued') return t.queued;
   if (site.status === 'crawling') return site.selected ? t.progress(site.done, site.selected) : t.reading;
   if (site.status === 'stopped') return t.stopped;
+  if (site.status === 'waiting') return t.waiting;
   if (site.status === 'ready') {
     const hours = Math.floor((Date.now() - Date.parse(site.lastSuccessAt)) / 3_600_000);
     return `${hours < 24 ? t.fresh : t.stale(hours)} · ${t.pages(site.pages)}`;
@@ -151,11 +175,31 @@ const act = (method, path) => async () => {
   await poll();
 };
 
+/** Sharing is always a choice made knowing what it tells others. */
+function shareButton(site) {
+  const run = act('POST', `sites/${site.id}/${site.shared ? 'unshare' : 'share'}`);
+  return h('button', {
+    type: 'button',
+    className: 'quiet',
+    onclick: () => (site.shared || confirm(t.confirmShare(site.host)) ? run() : undefined),
+  }, site.shared ? t.unshare : t.share);
+}
+
+function sharingLine(site) {
+  if (!site.shared) return null;
+  if (peering.known === 0 && contacts === 0) return `${t.shared} · ${t.noPeer}`;
+  return [t.shared, site.rank ? t.rank(site.rank) : null, site.available === null ? null : t.onPeers(percent(site.available))]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 function actions(site) {
   return h('div', { className: 'actions' },
-    busy(site)
+    busy(site) || site.status === 'waiting'
       ? h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/stop`) }, t.stop)
       : h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/refresh`) }, site.status === 'stopped' ? t.resume : t.refresh),
+    site.status === 'waiting' ? h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/refresh`) }, t.readNow) : null,
+    site.status === 'refused' ? null : shareButton(site),
     h('button', {
       type: 'button',
       className: 'quiet',
@@ -176,6 +220,7 @@ function card(site) {
     site.skipped.paywall ? h('p', { className: 'hint' }, t.paid(site.skipped.paywall)) : null,
     site.status === 'ready' && site.everyDays > 1 ? h('p', { className: 'hint' }, t.slowed(site.everyDays)) : null,
     !busy(site) && site.retryAt ? h('p', { className: 'hint' }, t.retry(date(site.retryAt))) : null,
+    site.shared ? h('p', { className: 'hint' }, sharingLine(site)) : null,
     actions(site),
   );
 }
@@ -192,6 +237,9 @@ function sheet(site) {
       ...row(t.size, size(site.bytes)),
       ...row(t.updated, date(site.lastRunAt)),
       ...(site.status === 'ready' ? row(t.rhythm, t.every(site.everyDays)) : []),
+      ...row(t.sharing, site.shared ? t.yes : t.no),
+      ...(site.shared && site.available !== null ? row(t.available, t.onPeers(percent(site.available))) : []),
+      ...(site.shared && site.obtained ? row(t.received, t.pages(site.obtained)) : []),
       ...(site.changes ? row(t.changes, t.changed(site.changes)) : []),
     ),
     skipped.length ? h('h2', {}, t.skipped) : null,
@@ -212,9 +260,16 @@ function suggestion({ site, times }) {
 function draw() {
   const view = location.hash.startsWith('#site/') ? 'site' : location.hash === '#settings' ? 'settings' : 'home';
   for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== view;
-  const signature = JSON.stringify([location.hash, sites, asked, document.documentElement.lang, new Date().getHours()]);
+  const signature = JSON.stringify([location.hash, sites, asked, peering, contacts, document.documentElement.lang, new Date().getHours()]);
   if (signature === shown) return;
   shown = signature;
+  // Offered once a peer is configured: before that there is nobody to share with.
+  $('#share-row').hidden = contacts === 0;
+  $('#peering').textContent = peering.port === null
+    ? t.silent
+    : [t.listening(peering.port), peering.local.length ? t.local(peering.local.join(', ')) : '', t.known(peering.known)]
+        .filter(Boolean)
+        .join(' ');
   $('#slots').textContent = t.slots(sites.filter((s) => s.status !== 'refused').length, max);
   $('#sites').replaceChildren(...sites.map(card));
   $('#asked').hidden = asked.length === 0;
@@ -236,6 +291,7 @@ async function poll() {
   try {
     ({ sites, max } = await api('GET', 'sites'));
     ({ asked } = await api('GET', 'asked'));
+    peering = await api('GET', 'peers');
     draw();
     $('#add-error').dataset.offline && ($('#add-error').textContent = '');
   } catch {
@@ -253,16 +309,18 @@ function result(source) {
     `${t[source.dateKind]} ${date(source.date)}`,
     source.signedBy === null ? t.unsigned : null,
     source.flags.includes('injection-removed') ? t.suspicious : null,
+    source.flags.includes('from-peer') ? t.fromPeer : null,
   ].filter(Boolean);
   return h('article', {}, h('h3', {}, link), h('p', { className: 'hint' }, notes.join(' · ')), h('p', { className: 'passage' }, source.passage));
 }
 
-async function add(url) {
+async function add(url, share = false) {
   delete $('#add-error').dataset.offline;
   $('#add-error').textContent = '';
   try {
-    await api('POST', 'sites', { url });
+    await api('POST', 'sites', { url, share });
     $('#address').value = '';
+    $('#share-new').checked = false;
     await poll();
   } catch (error) {
     $('#add-error').textContent = t.errors[error.code] ?? error.message;
@@ -271,7 +329,7 @@ async function add(url) {
 
 $('#add').addEventListener('submit', (event) => {
   event.preventDefault();
-  void add($('#address').value);
+  void add($('#address').value, $('#share-new').checked && contacts > 0);
 });
 
 $('#search').addEventListener('submit', async (event) => {
@@ -292,6 +350,9 @@ async function loadSettings() {
   $('#max').value = settings.maxPages;
   $('#language').value = settings.language;
   $('#origins').value = settings.origins.join('\n');
+  contacts = settings.peers.length;
+  $('#peers').value = settings.peers.join('\n');
+  $('#public').value = settings.publicAddress;
   $('#config').textContent = JSON.stringify({ mcpServers: { marweb: { url: `${location.origin}/mcp` } } }, null, 2);
 }
 
@@ -302,6 +363,8 @@ $('#prefs').addEventListener('submit', async (event) => {
       maxPages: Number($('#max').value),
       language: $('#language').value,
       origins: $('#origins').value.split('\n').map((line) => line.trim().replace(/\/$/, '')).filter(Boolean),
+      peers: $('#peers').value.split('\n').map((line) => line.trim()).filter(Boolean),
+      publicAddress: $('#public').value.trim(),
     });
     await loadSettings();
     draw();

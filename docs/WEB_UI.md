@@ -1,6 +1,6 @@
 # MARWEB : l'interface web locale
 
-> **Statut : validé le 29 décembre 2026. Codé** (`app/`, `src/app.ts`), essayé sur un faux site. Pas de réglage d'adoption tant que le P2P n'existe pas.
+> **Statut : validé le 29 décembre 2026. Codé** (`app/`, `src/app.ts`), essayé sur un faux site. Le partage y est ; pas de réglage d'adoption, elle n'est pas codée.
 
 ## 1. La règle
 
@@ -42,10 +42,10 @@ Les six écrans demandés tiennent en trois.
 | Vue | Contenu |
 |---|---|
 | **Accueil** | champ d'ajout, champ de recherche, sites demandés mais pas suivis, liste des sites (à jour, vieux de X, en cours, refusé ; pages ; taille ; dernière mise à jour ; changements) |
-| **Fiche d'un site** | rythme de lecture, changements du dernier cycle, pages ignorées et pourquoi, actualiser, ne plus suivre ; « partager ce site » quand le P2P existera |
-| **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), applications autorisées, langue, « brancher mon IA » ; adoption et liste approuvée avec le P2P. Le port se règle au lancement (`--port`) |
+| **Fiche d'un site** | rythme de lecture, changements du dernier cycle, pages ignorées et pourquoi, actualiser, partager, ne plus suivre ; part des pages vérifiées chez les pairs |
+| **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), applications autorisées, langue, pairs à contacter, adresse vue par les autres, « brancher mon IA ». Les ports se règlent au lancement (`--port`, `--peer-port`) |
 
-Rien sur le P2P tant qu'il n'existe pas : pas de boutons morts.
+Partager demande une confirmation qui dit ce que les pairs verront. La case « partager » à l'ajout n'apparaît qu'une fois un pair saisi.
 
 **Brancher mon IA** (facultatif, une fois) affiche l'adresse MCP et la configuration à copier. C'est la seule étape en plus du collage ; chercher dans l'interface n'en demande aucune.
 
@@ -60,15 +60,17 @@ Rien sur le P2P tant qu'il n'existe pas : pas de boutons morts.
 Écritures :
 
 ```
-POST   /marweb/v1/sites                  {"url": "…"}
+POST   /marweb/v1/sites                  {"url": "…", "share": false}
 POST   /marweb/v1/sites/<site>/refresh
+POST   /marweb/v1/sites/<site>/share
+POST   /marweb/v1/sites/<site>/unshare
 DELETE /marweb/v1/sites/<site>
 PATCH  /marweb/v1/settings
 ```
 
 ## 6. Ce qui est stocké
 
-Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<hôte>.<8 caractères du siteId>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `observations/`, `weights.json`, `refused.json` (`CRAWLER.md`, § 9), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
+Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<hôte>.<8 caractères du siteId>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `observations/`, `weights.json`, `refused.json` (`CRAWLER.md`, § 9), `peers.json` (annonces reçues), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
 
 ## 7. Limites
 
@@ -86,7 +88,7 @@ Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~
 5. MCP
 6. P2P et désignation des crawleurs
 
-Les blocs 1 à 5 sont codés ; du bloc 6, seule la logique de désignation l'est.
+Les blocs 1 à 6 sont codés (`P2P.md`).
 
 ## 9. Décisions
 

@@ -196,7 +196,7 @@ test('an injected block sent by a peer is not kept, and a forged copy is dropped
 
   forge((page) => ({ ...page, blocks: [['p', 'Un texte inventé.']] }));
   const forged = await collect();
-  assert.equal(forged.share, 0);
+  assert.equal(forged.served.size, 0);
   assert.equal(forged.pages.size, 0);
 });
 
@@ -252,6 +252,14 @@ test('an address met through others is only contacted if it is public', async (t
   assert.equal(swarm.size, 1);
   await swarm.gossip();
   assert.equal(calls, 0);
+
+  // The same address typed by the user is contacted: two machines of one network, or two copies on one.
+  const typed = new Swarm({
+    dir: w.folder(), now: w.now, contacts: () => [address], address: () => '8.8.8.8:6281', port: () => 6281,
+    shared: () => [{ sitemapUrl: w.sitemapUrl, cap: 5000 }],
+  });
+  await typed.gossip();
+  assert.equal(calls, 1);
 
   // An address that could bend a URL is not even kept.
   const bent = emptyHanded(w, generateKeys().privateKey, 'example.org#:80');

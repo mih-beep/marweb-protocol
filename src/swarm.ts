@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { announceSite, NO_COPY, PEER_ADDRESS, readAnnouncement, type SiteAnnouncement } from './announce.js';
-import { availability, duty, EXCLUSION_MS, SEEN_MS, type Duty } from './decision.js';
+import { duty, EXCLUSION_MS, SEEN_MS, type Duty } from './decision.js';
 import { CLEANER_VERSION, isInjection } from './extract.js';
 import { encodePage, readMarweb, siteIdOf, type Checkpoint, type Marweb, type PageEntry, type PageInput } from './format.js';
 import { createClient, FetchError, type Client, type ClientOptions } from './net.js';
@@ -58,8 +58,8 @@ export interface Offer {
   rank: number;
   role: Duty['role'];
   waitMs: number;
-  /** Share of the selected URLs that a checked holder serves. */
-  share: number;
+  /** URLs of the selection that a checked holder serves. */
+  served: Set<string>;
   /** Pages taken from checked holders. Empty when this machine reads the source. */
   pages: Map<string, PageInput>;
 }
@@ -246,7 +246,7 @@ export class Swarm {
       now,
       excluded,
     });
-    const offer: Offer = { rank: turn.rank, role: turn.role, waitMs: turn.waitMs, share: 0, pages: new Map() };
+    const offer: Offer = { rank: turn.rank, role: turn.role, waitMs: turn.waitMs, served: new Set(), pages: new Map() };
 
     const place = (peerId: string): number => {
       const at = turn.eligible.indexOf(peerId);
@@ -276,8 +276,7 @@ export class Swarm {
           }
         }
       }
-      const served = new Set(checked.flatMap((c) => [...c.urls]));
-      offer.share = availability(entries.map((e) => e.url), served);
+      for (const { urls } of checked) for (const url of urls) offer.served.add(url);
       if (options.download && turn.role === 'download') await this.take(sitemapUrl, checked, offer.pages, options.signal);
     } finally {
       source.close();

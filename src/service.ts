@@ -11,7 +11,7 @@ import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { PEER_ADDRESS } from './announce.js';
 import { crawl, CrawlRefused, DEFAULT_PAGES, stillCurrent, toInputUrl, type CrawlResult, type RefusalReason } from './crawler.js';
-import { availabilityOverTime, WINDOW_MS, type Round } from './decision.js';
+import { availability, availabilityOverTime, WINDOW_MS, type Round } from './decision.js';
 import { MAX_PAGES, readMarweb, type PageInput } from './format.js';
 import type { ClientOptions } from './net.js';
 import { Observations } from './observations.js';
@@ -76,7 +76,7 @@ export interface SiteView extends SiteState {
   everyDays: number;
   /** When a site that refused will be tried again. */
   retryAt: string | null;
-  /** Share of the pages that peers served when checked, over seven days. Null before any check. */
+  /** Share of my pages that checked peers serve too, over seven days. Null before any check. */
   available: number | null;
 }
 
@@ -421,8 +421,10 @@ export class Service {
     return this.listening;
   }
 
-  private recordRound(site: SiteState, share: number): void {
+  /** How much of what I hold the checked peers can serve too. Pages nobody may keep are not counted. */
+  private recordRound(site: SiteState, held: readonly { url: string }[], served: ReadonlySet<string>): void {
     const at = this.now().getTime();
+    const share = availability(held.map((p) => p.url), served);
     site.rounds = [...(site.rounds ?? []).filter((r) => at - r.at < WINDOW_MS), { at, share }];
   }
 
@@ -499,7 +501,7 @@ export class Service {
         cap: this.current.maxPages, download: false, signal,
       });
       site.rank = offer.rank;
-      this.recordRound(site, offer.share);
+      this.recordRound(site, copy.manifest.pages, offer.served);
     }
     return !current;
   }
@@ -548,6 +550,7 @@ export class Service {
 
     let result: CrawlResult;
     let fresh = false;
+    let offer: Offer | null = null;
     try {
       result = await crawl(site.sitemapUrl ?? site.input, {
         maxPages: this.current.maxPages,
@@ -558,7 +561,12 @@ export class Service {
         previous: (sitemap) => heldPages(dir, sitemap),
         lastReadAt: site.lastSuccessAt ? new Date(site.lastSuccessAt) : undefined,
         openJournal: (sitemap) => openJournal(dir, sitemap, this.now()),
-        obtain: site.shared ? (sitemap, entries) => this.obtain(site, sitemap, entries, forced, run.controller.signal) : undefined,
+        obtain: site.shared
+          ? async (sitemap, entries) => {
+              offer = await this.ask(sitemap, entries, run.controller.signal);
+              return this.turn(site, offer, forced);
+            }
+          : undefined,
         onPlan: ({ sitemapUrl, found, selected }) => {
           if (this.sitesList.some((s) => s !== site && s.sitemapUrl === sitemapUrl)) {
             run.cause = 'duplicate';
@@ -645,28 +653,28 @@ export class Service {
     site.waitingSince = null;
     const changed = diff ? diff.added.length + diff.removed.length + diff.modified.length : 0;
     this.seen.reading(site.input, { pages: result.pages.length, changed, first: !updated });
+    // Cast: the compiler does not see the assignment made inside `obtain`.
+    const asked = offer as Offer | null;
+    if (asked) this.recordRound(site, result.pages, asked.served);
     // Tell the peers about the new copy.
     if (site.shared) await this.swarm.gossip(run.controller.signal);
   }
 
-  /** The pages peers can give for one reading, or 'wait' while the designated peers have their turn. */
-  private async obtain(
-    site: SiteState,
-    sitemapUrl: string,
-    entries: readonly SitemapEntry[],
-    forced: boolean,
-    signal: AbortSignal,
-  ): Promise<Map<string, PageInput> | 'wait'> {
-    let offer: Offer;
+  /** What the peers can do for one reading. Null if asking failed: the source is then read, as with no peer. */
+  private async ask(sitemapUrl: string, entries: readonly SitemapEntry[], signal: AbortSignal): Promise<Offer | null> {
     try {
-      offer = await this.swarm.collect(sitemapUrl, entries, { cap: this.current.maxPages, download: true, signal });
+      return await this.swarm.collect(sitemapUrl, entries, { cap: this.current.maxPages, download: true, signal });
     } catch (error) {
       if (signal.aborted) throw error;
       console.error(`peers: ${(error as Error).message}`);
-      return new Map(); // the source is read, as with no peer at all
+      return null;
     }
+  }
+
+  /** The pages to take from the peers, or 'wait' while the designated ones have their turn. */
+  private turn(site: SiteState, offer: Offer | null, forced: boolean): Map<string, PageInput> | 'wait' {
+    if (!offer) return new Map();
     site.rank = offer.rank;
-    this.recordRound(site, offer.share);
     if (offer.role === 'download' && offer.pages.size === 0 && !forced) {
       site.waitingSince ??= this.now().toISOString();
       if (this.now().getTime() - Date.parse(site.waitingSince) < offer.waitMs) return 'wait';

@@ -75,6 +75,8 @@ L'ancrage évite de supprimer « Operating system: Linux ». En contrepartie, un
 
 ## 6. Qui crawle ?
 
+Ce qui circule entre les pairs est décrit dans `P2P.md`.
+
 ### 6.1 Ce que les pairs annoncent
 
 **Une annonce par site partagé**, signée par la clé de ce site, jamais une liste (`ANONYMITY.md`) : clé publique, adresse, heure, `sitemapUrl`, plafond, `head`, `merkleRoot`, `createdAt`. Les places libres sont annoncées à part, sous une autre clé. Dans la suite, `peerId(p)` désigne l'identité de `p` **pour ce site**.
@@ -98,6 +100,8 @@ r         = mon rang (score croissant)
 - Un pair qui n'a pas servi, ou dont la copie échoue au contrôle, est **écarté** de mon classement pour ce site pendant 7 jours.
 
 ### 6.3 Places libres (adoption)
+
+**Pas encore codée** : la logique de décision l'est, il manque la liste approuvée et l'annonce des places.
 
 **Désactivée par défaut.** Activée, elle ne prend que des sites d'une **liste approuvée** par l'utilisateur. Sans cette liste, annoncer un site suffirait à le faire télécharger et redistribuer par d'autres.
 
@@ -125,6 +129,8 @@ Les annonces et les comptages d'autrui ne prouvent rien. Pour un pair et un site
 
 Le sens de la comparaison compte : une copie ne doit pas contenir de texte que le public ne voit pas.
 Le tirage est volontairement imprévisible. Les URL de plusieurs pairs se cumulent : des copies partielles peuvent rendre un site disponible.
+
+L'interface montre la part **de mes pages** qu'un pair contrôlé sert aussi, pour ne pas compter contre les pairs les pages que personne n'a le droit de garder. La formule d'adoption (§ 6.3) garde au dénominateur la sélection du sitemap.
 
 **Comparaison des désignés** : l'abonné compare les index des désignés, panier par panier. Les URL divergentes sont marquées localement, et jusqu'à 20 par cycle sont revérifiées à la source.
 
@@ -159,7 +165,7 @@ Le programme note ce qu'il observe et ajuste la semaine suivante. Tout reste dan
 - **Demande.** Seul le nom d'hôte est gardé, jamais la recherche. Ces sites sont proposés dans l'interface.
 - Huit semaines sont conservées. « Ne plus suivre » efface aussi les traces du site.
 
-Avec le P2P s'ajouteront le service des pairs, leurs relevés de disponibilité et le journal de chaque décision (pairs éligibles, rang, raison), pour qu'un auditeur la recalcule. À entrées égales, décision égale ; il n'y a pas de consensus.
+Pour les sites partagés, les relevés de disponibilité des 7 derniers jours sont dans `state.json`, les annonces reçues dans `peers.json`. Le journal de chaque décision (pairs éligibles, rang, raison), pour qu'un auditeur la recalcule, n'est pas codé. À entrées égales, décision égale ; il n'y a pas de consensus.
 
 ## 10. Sybil : accepté par design
 

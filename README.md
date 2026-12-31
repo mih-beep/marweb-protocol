@@ -24,8 +24,8 @@ sitemap URL → crawl → clean → signed .marweb file → local search → you
 | Web interface ([WEB_UI.md](docs/WEB_UI.md)) | implemented, tried against a fake site |
 | Automatic refresh | implemented; runs while the program runs |
 | Weekly adaptation: reading pace, sites set aside, sites asked for ([SCORING.md](docs/SCORING.md)) | implemented, tested over simulated weeks |
-| Designation, adoption, copy checks ([CRAWLER.md](docs/CRAWLER.md)) | logic implemented and tested, no network |
-| Peer-to-peer transport | not implemented |
+| Sharing between peers: designation, copy checks, availability ([P2P.md](docs/P2P.md)) | implemented; tried with several peers on one machine, not yet between two machines |
+| Adoption of sites by free slots | logic only |
 
 ## The gesture
 
@@ -61,18 +61,27 @@ So MARWEB only reads the open web: sites that accept robots and publish a sitema
 
 Search looks only at your copies. If the answer is not there, it says so: no silent fallback, no online call.
 
-## The planned network
+## The network
 
 - Each peer keeps **10 sites** at most.
 - Disk, for 10 sites, search index included: about 40 MB at 300 pages per site, about 600 MB at 5,000 (per site: a 17 MB copy and a 40 MB index, measured on test pages of 6,000 characters).
 - Coverage ceiling: 100,000 peers × 10 sites = 1,000,000 slots, so about 333,000 distinct sites with 3 copies of each.
 - The least available sites come first.
 - A daily check that only rewrites what changed.
-- Sharing and adoption are **off by default**. Peers see your IP address when you share: [ANONYMITY.md](docs/ANONYMITY.md).
+- Sharing and adoption are **off by default** (adoption is not implemented yet). Peers see your IP address when you share: [ANONYMITY.md](docs/ANONYMITY.md).
 
 **Reciprocity.** To access the URLs of other peers, you must enable sharing. Without sharing, you crawl your own 10 URLs and read them — alone. With sharing, you get the network's web, and you contribute yours. Reciprocity is the contract.
 
-Each peer still keeps 10 sites at most. This network is not implemented yet.
+Each peer still keeps 10 sites at most.
+
+**Try sharing on one machine**, with two terminals:
+
+```bash
+npm run app
+MARWEB_HOME=~/.marweb-b npm run app -- --port 6280 --peer-port 6282
+```
+
+In the settings of each, type the address of the other (`127.0.0.1:6282` in the first, `127.0.0.1:6281` in the second), add the same site on both and click "Share".
 
 ## The file
 

@@ -6,11 +6,13 @@ Ce document décrit. Il ne constitue pas un avis juridique.
 
 > MARWEB refuse de crawler derrière une authentification, derrière les paywalls qu'il sait détecter, et contre robots.txt ou TDMRep. Il cherche à détecter et retirer les tentatives d'injection de prompt. Il ne garantit rien. Ce que l'utilisateur fait avec le protocole est hors protocole.
 
-Ces refus sont spécifiés dans `CRAWLER.md` et codés dans le crawler. Ils n'ont pas encore été essayés sur de vrais sites.
+Ces refus sont spécifiés dans `CRAWLER.md` et codés dans le crawler. Ils n'ont été essayés que sur très peu de vrais sites.
 
 ## Limites des refus
 - Un paywall qui envoie le texte complet et le masque par une feuille de style peut ne pas être détecté.
 - La détection d'injection est une heuristique.
+- Des conditions d'utilisation écrites en texte, hors `robots.txt` et TDMRep, ne sont pas lues.
+- Une page reçue d'un pair n'est pas toujours contrôlée à la source (`P2P.md`, § 6).
 - Un logiciel modifié peut ignorer les refus.
 - Les pages peuvent contenir des données personnelles, que le logiciel ne sait pas détecter de façon fiable.
 

@@ -37,6 +37,7 @@ GET /marweb/v1/page?hash=…
 GET /marweb/v1/sites
 GET /marweb/v1/tool        définition de marweb_search pour l'appel de fonctions
 GET /marweb/v1/asked       sites demandés mais pas suivis (jeton exigé : pour l'interface)
+GET /marweb/v1/peers       port et adresse pour les pairs (jeton exigé : pour l'interface)
 ```
 
 | Paramètre | Défaut | Sens |
@@ -103,7 +104,7 @@ Sans elle, « le dernier article » serait le dernier **modifié** : un vieil ar
 
 - **v0.1 : local uniquement.** Aucune requête n'est envoyée aux voisins : transmettre `q` à 1 ou 2 sauts montrerait à d'autres ce que tu cherches.
 - Obtenir un site est une action à part et visible (l'ajouter). Donc pas de récupération à la demande, pas de cache de requêtes : la réponse est `site_not_followed` et l'interface propose l'ajout.
-- Plus tard, avec le P2P : les pairs annoncent des **sites** (`CRAWLER.md`, § 6.1), jamais des recherches.
+- Les pairs annoncent des **sites** (`P2P.md`), jamais des recherches. Une page reçue d'un pair porte `from-peer` dans `flags`.
 
 ## 8. Sécurité
 
