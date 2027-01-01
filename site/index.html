@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:">
+  <title>MARWEB, le web ouvert sur ta machine</title>
+  <meta name="description" content="MARWEB lit des sites ouverts, les nettoie et les garde sur ta machine dans des fichiers signés, pour ton IA locale. Sans compte ni cloud.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230b6e4f'/%3E%3Cpath d='M3 12V4l5 5 5-5v8' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap">
+    <span class="brand">MARWEB</span>
+    <a href="en.html" hreflang="en" lang="en">English</a>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Le web ouvert, rangé sur ta machine, pour ton IA.</h1>
+        <p class="lead">Tu donnes l’adresse d’un site. MARWEB lit ses pages, n’en garde que le texte utile et le range dans un fichier signé. Ton IA locale cherche dedans, même sans connexion.</p>
+        <p class="actions">
+          <a class="button" href="#try">Essayer</a>
+          <a href="https://github.com/mih-beep/marweb-protocol">Voir le code</a>
+        </p>
+      </div>
+      <figure class="file">
+        <figcaption>Ce que tu obtiens : un fichier par site</figcaption>
+        <p class="name">example.org.a479a13c.marweb</p>
+        <dl>
+          <dt>manifest.cbor</dt><dd>Le site, la date, la liste des pages et leurs empreintes.</dd>
+          <dt>checkpoints/</dt><dd>L’historique des lectures, signé.</dd>
+          <dt>pages/</dt><dd>Une page par fichier, en texte propre.</dd>
+        </dl>
+        <p class="note">La signature montre que le fichier n’a pas changé. Elle ne dit pas que le site dit vrai.</p>
+      </figure>
+    </div>
+
+    <section class="part">
+      <h2>Comment ça marche</h2>
+      <div>
+        <ol>
+          <li><h3>Tu colles une adresse</h3>Par exemple <code>example.org</code>. Le sitemap du site est cherché automatiquement.</li>
+          <li><h3>MARWEB lit le site</h3>Lentement, en respectant ses règles. La copie reste à jour : tant que le programme tourne, le site est vérifié chaque jour.</li>
+          <li><h3>Ton IA cherche dans la copie</h3>Par MCP ou par l’API locale, sur ta machine. Tes recherches n’en sortent pas par MARWEB.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="part">
+      <h2>Ce qu’il refuse de lire</h2>
+      <div>
+        <ul>
+          <li>Les pages derrière une connexion.</li>
+          <li>Les pages réservées aux abonnés.</li>
+          <li>Ce que le fichier <code>robots.txt</code> du site interdit.</li>
+          <li>Ce que le site réserve avec TDMRep, le signal d’opposition à la fouille de textes.</li>
+        </ul>
+        <p>Le protocole refuse de crawler derrière auth, paywall, robots.txt, TDMRep. Il détecte et retire les tentatives de prompt injection. Il ne garantit rien d’autre. Ce que l’utilisateur fait avec le protocole est hors protocole.</p>
+      </div>
+    </section>
+
+    <section class="part">
+      <h2>Le partage est désactivé au départ</h2>
+      <div>
+        <div class="two">
+          <div><h3>Désactivé</h3><p>Ta machine lit les sites et les garde pour toi. Rien n’est envoyé à d’autres machines MARWEB, aucun port ne leur est ouvert.</p></div>
+          <div><h3>Activé, site par site</h3><p>Tu sers ce site aux autres et tu peux recevoir leur copie du même site. Sans partage, pas de réception.</p></div>
+        </div>
+        <p>Quand tu partages, les autres voient ton adresse IP et l’adresse de chaque site partagé. Les échanges ne sont pas chiffrés : MARWEB n’offre pas l’anonymat.</p>
+        <p>Tes recherches, ton journal hebdomadaire et tes clés privées ne leur sont jamais envoyés.</p>
+      </div>
+    </section>
+
+    <section class="part">
+      <h2>Ce qu’il ne fait pas</h2>
+      <div>
+        <ul>
+          <li>Il ne lit que le web ouvert. Ce qui est fermé n’est pas dans tes copies.</li>
+          <li>Dix sites au plus, et 5 000 pages par site au départ. Dix sites pleins occupent environ 600 Mo.</li>
+          <li>Un site sans sitemap n’est pas encore pris en charge.</li>
+          <li>Le partage entre machines n’a encore été essayé que sur un seul ordinateur.</li>
+          <li>Ni compte, ni cloud, ni publicité, ni mesure d’audience, ni argent.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="part" id="try">
+      <h2>Essayer</h2>
+      <div>
+        <p>Les applications pour ordinateur (Linux, Windows, macOS) et Android sont en préparation, d’abord en versions de test non signées. Elles paraîtront sur la page des versions ; si elle est vide, aucune n’est encore publiée. L’iPhone viendra plus tard.</p>
+        <p><a class="button" href="https://github.com/mih-beep/marweb-protocol/releases">Voir les versions</a></p>
+        <p>Avec Node 22.13 ou plus récent, tu peux déjà lancer MARWEB depuis le code :</p>
+        <pre><code>git clone https://github.com/mih-beep/marweb-protocol
+cd marweb-protocol
+npm install
+npm run app</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>Ce qu’on croyait devoir être dans le cloud n’en a pas besoin.</p>
+    <p>MARWEB est un protocole ouvert sous licence MIT, par Arnaud Nanguei. Ce site n’est pas un avis juridique.</p>
+    <p><a href="https://github.com/mih-beep/marweb-protocol">GitHub</a>, <a href="https://github.com/mih-beep/marweb-protocol/blob/main/docs/PROTOCOL.md">Le format</a>, <a href="https://github.com/mih-beep/marweb-protocol/blob/main/SECURITY.md">Sécurité</a></p>
+  </footer>
+</body>
+</html>

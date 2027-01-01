@@ -98,9 +98,13 @@ Couche 1   Le moteur          le modèle, qui raisonne
 
 Pas d'abonnement, pas de facture à la requête. Ni le protocole ni son auteur n'en tirent d'argent.
 
+## Applications et site
+
+`app-desktop/` (Electron) et `app-android/` (Capacitor avec un Node.js embarqué) emballent le même moteur et la même interface. Ils n'ont **pas encore été construits ni essayés sur un appareil** : voir [les paquets](docs/PACKAGING.md). `site/` est le site public, statique, sans serveur.
+
 ## Aller plus loin
 
-[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [API locale](docs/TOOL.md) · [Interface](docs/WEB_UI.md) · [Anonymat](docs/ANONYMITY.md) · [Cadre légal](docs/LEGAL.md) · [Sécurité](SECURITY.md). Ceci n'est pas un avis juridique.
+[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [API locale](docs/TOOL.md) · [Interface](docs/WEB_UI.md) · [Paquets](docs/PACKAGING.md) · [Anonymat](docs/ANONYMITY.md) · [Cadre légal](docs/LEGAL.md) · [Sécurité](SECURITY.md). Ceci n'est pas un avis juridique.
 
 ## Licence
 

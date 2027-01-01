@@ -1,0 +1,66 @@
+/* Same colours as the application. No font, script or image comes from elsewhere. */
+:root {
+  --paper: #f7f6f2;
+  --card: #ffffff;
+  --ink: #1b1d1f;
+  --soft: #525960;
+  --line: #dcd9d0;
+  --accent: #0b6e4f;
+  --on-accent: #ffffff;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #131517;
+    --card: #1c1f22;
+    --ink: #e8e6e1;
+    --soft: #a3abb2;
+    --line: #31363b;
+    --accent: #4cc39a;
+    --on-accent: #08231a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+.wrap { max-width: 64rem; margin: 0 auto; padding-inline: 1.25rem; }
+a { color: var(--accent); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+header { display: flex; justify-content: space-between; align-items: baseline; padding-top: 1.25rem; }
+.brand { font-weight: 800; letter-spacing: .08em; }
+
+.hero { display: grid; gap: 2.5rem; padding: 3.5rem 0 4rem; }
+@media (min-width: 52rem) { .hero { grid-template-columns: 1.1fr 1fr; align-items: center; } }
+h1 { text-wrap: balance; margin: 0 0 1.25rem; font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.05; letter-spacing: -.025em; font-weight: 800; }
+.lead { margin: 0 0 1.75rem; font-size: 1.15rem; color: var(--soft); max-width: 32rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; margin: 0; }
+.button { display: inline-block; background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; padding: .65rem 1.1rem; border-radius: .5rem; }
+
+/* The one drawing of the page: what is inside the file the user gets. */
+.file { margin: 0; background: var(--card); border: 1px solid var(--line); border-top: .5rem solid var(--accent); border-radius: .25rem; padding: 1.25rem; min-width: 0; }
+.file figcaption { font-weight: 700; margin-bottom: .25rem; }
+.name { font: 600 .9rem/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; margin: 0 0 1rem; }
+.file dl { margin: 0; border-left: 2px solid var(--line); padding-left: 1rem; }
+.file dt { font: .9rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
+.file dd { margin: 0 0 .9rem; color: var(--soft); font-size: .95rem; }
+.file p.note { margin: 1rem 0 0; border-top: 1px solid var(--line); padding-top: .75rem; font-size: .95rem; }
+
+section.part { border-top: 1px solid var(--line); padding: 3rem 0; }
+@media (min-width: 52rem) { section.part { display: grid; grid-template-columns: 17rem 1fr; gap: 3rem; } }
+h2 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 1.25; letter-spacing: -.01em; }
+h3 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.part > div { max-width: 40rem; min-width: 0; }
+.part > div > :first-child { margin-top: 0; }
+.part > div > :last-child { margin-bottom: 0; }
+ol, ul { padding-left: 1.25rem; }
+li { margin-bottom: .75rem; }
+.two { display: grid; gap: 1.25rem; margin-bottom: 1.5rem; }
+@media (min-width: 34rem) { .two { grid-template-columns: 1fr 1fr; } }
+.two > div { border-top: 3px solid var(--line); padding-top: .75rem; }
+.two > div:last-child { border-top-color: var(--accent); }
+.two p { margin: 0; }
+pre { background: var(--card); border: 1px solid var(--line); border-radius: .5rem; padding: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; }
+
+footer { padding-bottom: 3rem; color: var(--soft); font-size: .95rem; }
+footer p { margin: 0 0 .5rem; }
+footer p:first-child { border-top: 1px solid var(--line); padding-top: 2rem; }

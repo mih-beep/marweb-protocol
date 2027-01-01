@@ -98,9 +98,13 @@ Layer 1   The engine      the model, which reasons
 
 No subscription and no per-request bill. Neither the protocol nor its author earns money from it.
 
+## Applications and website
+
+`app-desktop/` (Electron) and `app-android/` (Capacitor with an embedded Node.js) wrap the same engine and interface. They have **not been built or tried on a device yet**: see [Packaging](docs/PACKAGING.md). `site/` is the public website, static, with no server.
+
 ## More
 
-[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Local API](docs/TOOL.md) · [Interface](docs/WEB_UI.md) · [Anonymity](docs/ANONYMITY.md) · [Legal](docs/LEGAL.md) · [Security](SECURITY.md) (mostly French for now). This is not legal advice.
+[Format](docs/PROTOCOL.md) · [Crawler](docs/CRAWLER.md) · [Local API](docs/TOOL.md) · [Interface](docs/WEB_UI.md) · [Packaging](docs/PACKAGING.md) · [Anonymity](docs/ANONYMITY.md) · [Legal](docs/LEGAL.md) · [Security](SECURITY.md) (mostly French for now). This is not legal advice.
 
 ## License
 
