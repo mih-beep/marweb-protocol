@@ -1,0 +1,91 @@
+# Test builds of the applications. Nothing is signed with a publishing key.
+# Run it by hand, or push a tag `app-v…` to also get a pre-release with the files.
+name: Apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['app-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm run build
+      - run: npm install
+        working-directory: app-desktop
+      - run: npm run dist
+        working-directory: app-desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            app-desktop/release/*.AppImage
+            app-desktop/release/*.deb
+            app-desktop/release/*.exe
+            app-desktop/release/*.dmg
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - run: npm install
+      - run: npm run build
+      - run: npm install
+        working-directory: app-android
+      - run: npm run bundle
+        working-directory: app-android
+      - run: npx cap add android
+        working-directory: app-android
+      - run: npm run overlay
+        working-directory: app-android
+      - run: npx cap sync android
+        working-directory: app-android
+      - run: ./gradlew assembleDebug
+        working-directory: app-android/android
+      - run: cp app-android/android/app/build/outputs/apk/debug/app-debug.apk marweb-android-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: marweb-android-debug.apk
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --prerelease --notes "Test builds, not signed. See docs/PACKAGING.md."
+        env:
+          GH_TOKEN: ${{ github.token }}

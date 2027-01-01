@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.mihbeep.marweb",
+  "appName": "MARWEB",
+  "webDir": "www",
+  "server": { "allowNavigation": ["127.0.0.1"] },
+  "plugins": { "Nodejs": { "nodeDir": "nodejs", "startMode": "manual" } }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "marweb-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MARWEB in a window: the same engine and interface as `npm run app`",
+  "license": "MIT",
+  "author": "Arnaud Nanguei",
+  "homepage": "https://github.com/mih-beep/marweb-protocol",
+  "main": "main.cjs",
+  "scripts": {
+    "bundle": "node ../scripts/bundle-engine.mjs engine",
+    "start": "npm run bundle && electron .",
+    "dist": "npm run bundle && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.3.3",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "io.github.mihbeep.marweb",
+    "productName": "MARWEB",
+    "asar": false,
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "engine.mjs", "engine/**/*"],
+    "linux": {
+      "target": [
+        { "target": "AppImage", "arch": ["x64", "arm64"] },
+        { "target": "deb", "arch": ["x64", "arm64"] }
+      ],
+      "category": "Network",
+      "maintainer": "Arnaud Nanguei"
+    },
+    "win": { "target": "nsis" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true },
+    "mac": { "target": "dmg", "identity": null }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "marweb-android",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MARWEB on Android: the same engine in an embedded Node.js, shown by a Capacitor application",
+  "license": "MIT",
+  "author": "Arnaud Nanguei",
+  "scripts": {
+    "bundle": "node ../scripts/bundle-engine.mjs www/nodejs/engine && node scripts/copy-project.mjs",
+    "overlay": "node scripts/apply-overlay.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capawesome/capacitor-nodejs": "^0.4.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}
