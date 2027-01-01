@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="marweb-token" content="{{TOKEN}}">
+  <meta name="marweb-private" content="{{PRIVATE}}">
   <title>MARWEB</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
@@ -42,6 +43,7 @@
         </div>
       </form>
       <div id="results" aria-live="polite"></div>
+      <div id="sharing" class="explain"></div>
     </section>
 
     <section id="site" hidden></section>
@@ -71,6 +73,10 @@
         <button data-t="save"></button>
         <p id="saved" role="status"></p>
       </form>
+
+      <h2 data-t="files"></h2>
+      <p class="hint" data-t="filesHint"></p>
+      <p id="folder"></p>
 
       <h2 data-t="connect"></h2>
       <p data-t="connectHint"></p>

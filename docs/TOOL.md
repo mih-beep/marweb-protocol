@@ -38,6 +38,7 @@ GET /marweb/v1/sites
 GET /marweb/v1/tool        définition de marweb_search pour l'appel de fonctions
 GET /marweb/v1/asked       sites demandés mais pas suivis (jeton exigé : pour l'interface)
 GET /marweb/v1/peers       port et adresse pour les pairs (jeton exigé : pour l'interface)
+GET /marweb/v1/files       dossier des données et fichier de chaque site (jeton exigé)
 ```
 
 | Paramètre | Défaut | Sens |
@@ -117,6 +118,8 @@ Sans elle, « le dernier article » serait le dernier **modifié** : un vieil ar
 - **Les écritures (ajouter ou retirer un site, réglages, partage) exigent un jeton et un corps JSON.** Le jeton est créé au premier lancement et donné automatiquement à l'interface : l'utilisateur ne le voit pas.
 
 Le jeton est une seconde barrière : si un contrôle d'en-tête échoue, une page ne peut toujours pas faire crawler un site à ta machine ni activer le partage.
+
+**Mode privé (application Android).** Sur un téléphone, les autres applications peuvent joindre `127.0.0.1`. La page, les lectures et MCP exigent alors aussi le jeton (`x-marweb-token` ou `Authorization: Bearer`), et la page n'est servie qu'à qui le présente dans son adresse. « Brancher mon IA » affiche la configuration avec l'en-tête.
 
 ## 9. Limites
 

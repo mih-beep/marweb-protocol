@@ -48,5 +48,6 @@ export type { PageRecord, Query, Source } from './search.js';
 export { MAX_SITES, Service, ServiceError } from './service.js';
 export type { SearchReply, Settings, SiteState } from './service.js';
 export { createServer } from './server.js';
+export { DEFAULT_PORT, startLocal, type Host, type HostOptions } from './host.js';
 export { FROM_PEER, PEER_PATH, Swarm } from './swarm.js';
 export { createPeerServer } from './peer-server.js';

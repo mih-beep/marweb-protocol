@@ -2,7 +2,7 @@
 // inserted as text, never as HTML, because this page holds the token.
 const TEXT = {
   fr: {
-    settings: 'Réglages', addLabel: 'Colle l’adresse d’un sitemap (ou d’un site)', add: 'Ajouter',
+    settings: 'Réglages', addLabel: 'Adresse du site (par exemple example.org). Son sitemap est cherché automatiquement.', add: 'Ajouter',
     searchLabel: 'Chercher dans tes copies', search: 'Chercher', latest: 'les plus récentes d’abord',
     allSites: 'Tous les sites', slots: (n, max) => `${n} / ${max} sites`, maxPages: 'Pages au plus par site',
     maxHint: '300 pour une copie légère (environ 4 Mo par site, index de recherche compris), 5 000 par défaut (environ 60 Mo). Vaut à partir de la prochaine lecture.',
@@ -30,8 +30,15 @@ const TEXT = {
     noPeer: 'Aucun pair connu : ajoute une adresse dans les réglages.', fromPeer: 'reçu d’un pair',
     peers: 'Pairs à contacter (une adresse hôte:port par ligne)', peersHint: 'Il suffit d’un pair : les autres se découvrent par lui. Sur une même machine ou un même réseau, mets l’adresse de l’autre des deux côtés.',
     publicAddress: 'Mon adresse vue par les autres (facultatif)', publicHint: 'À remplir derrière une box ou une redirection de port, sous la forme hôte:port.',
-    listening: (p) => `MARWEB écoute les pairs sur le port ${p}.`, local: (l) => `Sur ton réseau : ${l}`, known: (n) => `Annonces reçues : ${n}.`,
+    listening: (p) => `MARWEB écoute les pairs sur le port ${p}.`, local: (l) => `Sur ton réseau : ${l}.`, known: (n) => `Annonces reçues : ${n}.`,
     silent: 'Rien n’écoute : aucun site n’est partagé.',
+    sharingTitle: (n) => (n === 0 ? 'Partage désactivé (réglage de départ)' : `Partage activé pour ${n} site${n > 1 ? 's' : ''}`),
+    shareOff: 'Désactivé : ta machine lit les sites et les garde pour toi. Rien n’est envoyé à des pairs et aucun port ne leur est ouvert. Les sites lus voient tes demandes, comme avec un navigateur.',
+    shareOn: 'Activé, site par site : tu sers ce site aux pairs et tu peux recevoir leur copie de ce même site. Sans partage, pas de réception.',
+    shareSeen: 'Ce que les pairs voient alors : ton adresse IP, l’adresse de chaque site partagé, une clé propre à ce site, les moments où tu es joignable et les dates de lecture inscrites dans la copie. Les échanges entre pairs ne sont pas chiffrés.',
+    shareCost: 'Ce que ça coûte : de la bande passante quand un pair prend des pages, et un port ouvert sur ta machine tant qu’un site est partagé.',
+    shareNever: 'Jamais envoyés aux pairs : tes recherches, ton journal hebdomadaire, tes clés privées, les sites non partagés.',
+    files: 'Mes fichiers', filesHint: 'Les copies, les clés et les réglages sont dans ce dossier, sur cette machine.', file: 'Fichier', copyPath: 'Copier le chemin',
     problem: {
       robots: 'Ce site refuse les robots comme MARWEB. Il n’est pas lu.',
       tdm: 'Ce site réserve ses droits sur la fouille de textes. Il n’est pas lu.',
@@ -56,7 +63,7 @@ const TEXT = {
     },
   },
   en: {
-    settings: 'Settings', addLabel: 'Paste the address of a sitemap (or of a site)', add: 'Add',
+    settings: 'Settings', addLabel: 'Address of the site (for example example.org). Its sitemap is looked for automatically.', add: 'Add',
     searchLabel: 'Search your copies', search: 'Search', latest: 'latest first', allSites: 'All sites',
     slots: (n, max) => `${n} / ${max} sites`, maxPages: 'Pages per site at most',
     maxHint: '300 for a light copy (about 4 MB per site, search index included), 5,000 by default (about 60 MB). Applies from the next reading.',
@@ -84,8 +91,15 @@ const TEXT = {
     noPeer: 'No peer known: add an address in the settings.', fromPeer: 'received from a peer',
     peers: 'Peers to contact (one host:port address per line)', peersHint: 'One peer is enough: the others are found through it. On one machine or one network, give each the address of the other.',
     publicAddress: 'My address as others see it (optional)', publicHint: 'Needed behind a router or a port forward, as host:port.',
-    listening: (p) => `MARWEB listens for peers on port ${p}.`, local: (l) => `On your network: ${l}`, known: (n) => `Announcements received: ${n}.`,
+    listening: (p) => `MARWEB listens for peers on port ${p}.`, local: (l) => `On your network: ${l}.`, known: (n) => `Announcements received: ${n}.`,
     silent: 'Nothing is listening: no site is shared.',
+    sharingTitle: (n) => (n === 0 ? 'Sharing is off (starting setting)' : `Sharing is on for ${n} site${n > 1 ? 's' : ''}`),
+    shareOff: 'Off: your machine reads the sites and keeps them for you. Nothing is sent to peers and no port is opened to them. The sites you read see your requests, as with a browser.',
+    shareOn: 'On, site by site: you serve this site to peers and can receive their copy of that same site. No sharing, no receiving.',
+    shareSeen: 'What peers then see: your IP address, the address of each shared site, a key specific to that site, when you can be reached, and the reading dates written in the copy. Exchanges between peers are not encrypted.',
+    shareCost: 'What it costs: bandwidth when a peer takes pages, and a port open on your machine while a site is shared.',
+    shareNever: 'Never sent to peers: your searches, your weekly journal, your private keys, the sites you do not share.',
+    files: 'My files', filesHint: 'The copies, the keys and the settings are in this folder, on this machine.', file: 'File', copyPath: 'Copy the path',
     problem: {
       robots: 'This site refuses robots such as MARWEB. It is not read.',
       tdm: 'This site reserves text and data mining rights. It is not read.',
@@ -112,12 +126,15 @@ const TEXT = {
 };
 
 const token = document.querySelector('meta[name="marweb-token"]').content;
+// Set when other programs of this device can reach the port: they then need the token.
+const isPrivate = document.querySelector('meta[name="marweb-private"]').content === '1';
 const $ = (selector) => document.querySelector(selector);
 let t = TEXT.fr;
 let sites = [];
 let asked = [];
 let peering = { port: null, address: null, local: [], known: 0 };
 let contacts = 0;
+let files = { dir: '', sites: {} };
 let max = 10;
 let shown = '';
 
@@ -168,6 +185,28 @@ function statusLine(site) {
     return `${hours < 24 ? t.fresh : t.stale(hours)} · ${t.pages(site.pages)}`;
   }
   return t.problem[site.problem] ?? t.problem.error;
+}
+
+function copyButton(text, label = t.copyPath) {
+  return h('button', {
+    type: 'button',
+    className: 'quiet',
+    onclick: async (event) => {
+      await navigator.clipboard.writeText(text);
+      event.target.textContent = t.copied;
+    },
+  }, label);
+}
+
+const path = (file) => h('span', {}, h('code', { className: 'path' }, file), copyButton(file));
+
+/** What sharing does, costs and shows, in plain words and always in sight. */
+function sharingHelp() {
+  const count = sites.filter((s) => s.shared).length;
+  return [
+    h('h2', {}, t.sharingTitle(count)),
+    ...[t.shareOff, t.shareOn, t.shareSeen, t.shareCost, t.shareNever].map((text) => h('p', {}, text)),
+  ];
 }
 
 const act = (method, path) => async () => {
@@ -237,6 +276,7 @@ function sheet(site) {
       ...row(t.size, size(site.bytes)),
       ...row(t.updated, date(site.lastRunAt)),
       ...(site.status === 'ready' ? row(t.rhythm, t.every(site.everyDays)) : []),
+      ...(files.sites[site.id] ? row(t.file, path(files.sites[site.id])) : []),
       ...row(t.sharing, site.shared ? t.yes : t.no),
       ...(site.shared && site.available !== null ? row(t.available, t.onPeers(percent(site.available))) : []),
       ...(site.shared && site.obtained ? row(t.received, t.pages(site.obtained)) : []),
@@ -245,6 +285,7 @@ function sheet(site) {
     skipped.length ? h('h2', {}, t.skipped) : null,
     h('ul', {}, ...skipped.map(([reason, n]) => h('li', {}, `${n} — ${t.reason[reason] ?? reason}`))),
     actions(site),
+    site.status === 'refused' ? null : h('div', { className: 'explain' }, ...sharingHelp()),
   ].filter(Boolean);
 }
 
@@ -260,7 +301,7 @@ function suggestion({ site, times }) {
 function draw() {
   const view = location.hash.startsWith('#site/') ? 'site' : location.hash === '#settings' ? 'settings' : 'home';
   for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== view;
-  const signature = JSON.stringify([location.hash, sites, asked, peering, contacts, document.documentElement.lang, new Date().getHours()]);
+  const signature = JSON.stringify([location.hash, sites, asked, peering, contacts, files, document.documentElement.lang, new Date().getHours()]);
   if (signature === shown) return;
   shown = signature;
   // Offered once a peer is configured: before that there is nobody to share with.
@@ -270,6 +311,8 @@ function draw() {
     : [t.listening(peering.port), peering.local.length ? t.local(peering.local.join(', ')) : '', t.known(peering.known)]
         .filter(Boolean)
         .join(' ');
+  $('#sharing').replaceChildren(...sharingHelp());
+  $('#folder').replaceChildren(path(files.dir));
   $('#slots').textContent = t.slots(sites.filter((s) => s.status !== 'refused').length, max);
   $('#sites').replaceChildren(...sites.map(card));
   $('#asked').hidden = asked.length === 0;
@@ -292,6 +335,7 @@ async function poll() {
     ({ sites, max } = await api('GET', 'sites'));
     ({ asked } = await api('GET', 'asked'));
     peering = await api('GET', 'peers');
+    files = await api('GET', 'files');
     draw();
     $('#add-error').dataset.offline && ($('#add-error').textContent = '');
   } catch {
@@ -353,7 +397,9 @@ async function loadSettings() {
   contacts = settings.peers.length;
   $('#peers').value = settings.peers.join('\n');
   $('#public').value = settings.publicAddress;
-  $('#config').textContent = JSON.stringify({ mcpServers: { marweb: { url: `${location.origin}/mcp` } } }, null, 2);
+  const mcp = { url: `${location.origin}/mcp` };
+  if (isPrivate) mcp.headers = { Authorization: `Bearer ${token}` };
+  $('#config').textContent = JSON.stringify({ mcpServers: { marweb: mcp } }, null, 2);
 }
 
 $('#prefs').addEventListener('submit', async (event) => {

@@ -61,3 +61,8 @@ pre { background: var(--card); border: 1px solid var(--line); border-radius: .5r
 .check { font-weight: 400; margin: .6rem 0 0; }
 .check[hidden] { display: none; }
 #public { width: 100%; }
+code { overflow-wrap: anywhere; }
+code.path { display: block; margin-bottom: .35rem; }
+.explain { margin-top: 1.5rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9rem; }
+.explain h2 { font-size: 1rem; color: var(--ink); margin: .75rem 0 .25rem; }
+.explain p { margin: .35rem 0; }

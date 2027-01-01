@@ -49,13 +49,16 @@ function send(response: ServerResponse, status: number, body?: object): void {
   response.end(body === undefined ? undefined : JSON.stringify(body));
 }
 
-export function createServer(options: { service: Service; token: string; appDir: string }): http.Server {
+export function createServer(options: { service: Service; token: string; appDir: string; private?: boolean }): http.Server {
   const { service, appDir } = options;
   const token = Buffer.from(options.token);
-  const hasToken = (request: IncomingMessage): boolean => {
-    const given = Buffer.from(String(request.headers['x-marweb-token'] ?? ''));
+  const isToken = (value: string): boolean => {
+    const given = Buffer.from(value);
     return given.length === token.length && timingSafeEqual(given, token);
   };
+  const hasToken = (request: IncomingMessage): boolean =>
+    isToken(String(request.headers['x-marweb-token'] ?? '')) ||
+    isToken(/^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1] ?? '');
 
   async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const { port } = server.address() as AddressInfo;
@@ -84,14 +87,20 @@ export function createServer(options: { service: Service; token: string; appDir:
     const file = FILES[url.pathname];
     if (file && method === 'GET') {
       let content: string | Buffer = readFileSync(join(appDir, file[0]));
-      // The interface receives the token with its page: the user never sees it.
-      if (file[0] === 'index.html') content = content.toString('utf8').replace('{{TOKEN}}', options.token);
+      if (file[0] === 'index.html') {
+        // The page carries the token: in private mode only who already has it gets the page.
+        if (options.private && !isToken(url.searchParams.get('k') ?? '')) throw new HttpError(401, 'bad_token');
+        // The interface receives the token with its page: the user never sees it.
+        content = content.toString('utf8').replace('{{TOKEN}}', options.token).replace('{{PRIVATE}}', options.private ? '1' : '');
+      }
       response.setHeader('content-type', file[1]);
       response.setHeader('content-security-policy', CSP);
       response.writeHead(200);
       response.end(content);
       return;
     }
+
+    if (options.private && !hasToken(request)) throw new HttpError(401, 'bad_token');
 
     if (url.pathname === '/mcp') {
       if (method !== 'POST') return send(response, 405);
@@ -109,6 +118,11 @@ export function createServer(options: { service: Service; token: string; appDir:
         // What was asked for is more telling than what is followed: the interface only.
         if (!hasToken(request)) throw new HttpError(401, 'bad_token');
         return send(response, 200, { asked: service.asked() });
+      }
+      if (path === 'files') {
+        // Local paths name the user's account: the interface only.
+        if (!hasToken(request)) throw new HttpError(401, 'bad_token');
+        return send(response, 200, service.files());
       }
       if (path === 'peers') {
         if (!hasToken(request)) throw new HttpError(401, 'bad_token');

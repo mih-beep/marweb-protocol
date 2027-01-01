@@ -47,6 +47,8 @@ Les six écrans demandés tiennent en trois.
 
 Partager demande une confirmation qui dit ce que les pairs verront. La case « partager » à l'ajout n'apparaît qu'une fois un pair saisi.
 
+Un texte toujours visible, sous la recherche et sur la fiche d'un site, dit ce que fait le partage désactivé et activé, ce que les pairs voient, ce qu'il coûte et ce qui ne leur est jamais envoyé. La fiche donne le chemin du fichier du site, les réglages celui du dossier, avec « Copier le chemin ».
+
 **Brancher mon IA** (facultatif, une fois) affiche l'adresse MCP et la configuration à copier. C'est la seule étape en plus du collage ; chercher dans l'interface n'en demande aucune.
 
 ## 5. Technique
@@ -77,7 +79,7 @@ Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~
 - Disque : 10 sites pleins prennent environ 600 Mo, index de recherche compris.
 - Le jeton est placé dans la page. Sur une machine à plusieurs comptes, un autre compte peut charger la page et l'obtenir ; les lectures, elles, sont ouvertes à tout programme local. MARWEB est prévu pour une machine à un seul utilisateur.
 - Le cycle quotidien ne tourne que si le programme tourne. Au lancement, les sites dont le délai est dépassé sont mis à jour. Un démarrage avec l'ordinateur viendra plus tard, désactivé par défaut.
-- **L'installation demande aujourd'hui Node, `git clone` et `npm install` : c'est un parcours de développeur.** Pour que n'importe qui n'ait qu'à coller une URL, il faudra un programme à double-cliquer, à prévoir après la v0.1.
+- **L'installation demande aujourd'hui Node, `git clone` et `npm install` : c'est un parcours de développeur.** Les applications (`PACKAGING.md`) visent le double-clic ; elles n'ont pas encore été construites.
 
 ## 8. Ordre de code proposé
 

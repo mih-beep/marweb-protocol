@@ -241,6 +241,16 @@ export class Service {
   }
 
   /** Sites searched for here and not followed. */
+  /** Where the user's data is: the folder, and the file of each site that has one. */
+  files(): { dir: string; sites: Record<string, string> } {
+    const sites: Record<string, string> = {};
+    for (const site of this.sitesList) {
+      const file = site.sitemapUrl && siteFile(this.options.dir, site.sitemapUrl);
+      if (file && existsSync(file)) sites[site.id] = file;
+    }
+    return { dir: this.options.dir, sites };
+  }
+
   asked(): { site: string; times: number }[] {
     return this.seen.suggestions(new Set(this.sitesList.map((s) => bareHost(s.host))));
   }
