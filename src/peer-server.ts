@@ -1,11 +1,13 @@
 /**
  * The door peers knock on. It is the only part of MARWEB that listens beyond
- * this machine, and only while at least one site is shared. It exchanges
- * announcements, serves a shared copy to a peer that shares the same site, and
- * writes no log of who asked what (docs/ANONYMITY.md).
+ * this machine, and only while a site is shared or invitations are on. It
+ * exchanges announcements, serves a shared copy to a peer that shares the same
+ * site, takes sealed messages from invited peers, and writes no log of who
+ * asked what (docs/ANONYMITY.md, docs/PEERING.md).
  */
 import { readFileSync } from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import { PRIVATE_PATH, type Friends } from './friends.js';
 import { ANNOUNCEMENT_HEADER, PEER_PATH, type Swarm } from './swarm.js';
 
 const BODY_BYTES = 512 * 1024;
@@ -36,7 +38,10 @@ async function readBody(request: IncomingMessage): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createPeerServer(swarm: Swarm): http.Server {
+export function createPeerServer(
+  swarm: Swarm,
+  options: { friends?: Friends; public?: () => boolean } = {},
+): http.Server {
   const calls = new Map<string, number>();
   let minute = 0;
   let copies = 0;
@@ -52,6 +57,25 @@ export function createPeerServer(swarm: Swarm): http.Server {
     if (calls.get(from)! > PER_MINUTE) return send(response, 429);
 
     const url = new URL(request.url ?? '/', 'http://peer');
+    if (url.pathname === PRIVATE_PATH) {
+      if (request.method !== 'POST') return send(response, 405);
+      const body = await readBody(request);
+      if (body === null) return send(response, 413);
+      let envelope: unknown;
+      try {
+        envelope = JSON.parse(body);
+      } catch {
+        return send(response, 400);
+      }
+      const answer = await options.friends?.receive(envelope, hostOf(from));
+      // A message that is not for this machine is answered as if nothing were here.
+      if (!answer) return send(response, 404);
+      response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': answer.length });
+      response.end(answer);
+      return;
+    }
+    // Open only for invitations: the public network sees nothing.
+    if (options.public && !options.public()) return send(response, 404);
     if (url.pathname === `${PEER_PATH}/gossip`) {
       if (request.method !== 'POST') return send(response, 405);
       const body = await readBody(request);

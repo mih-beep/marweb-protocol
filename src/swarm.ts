@@ -23,7 +23,8 @@ export const FROM_PEER = 'from-peer';
 
 const GOSSIP_MAX = 200;
 const KNOWN_MAX = 2000;
-const PER_ADDRESS = 20;
+/** A machine shares 50 sites at most. */
+const PER_ADDRESS = 50;
 const RANDOM_PARTNERS = 3;
 const HOLDERS_CHECKED = 3;
 const HOLDERS_TRIED = 6;
@@ -49,6 +50,8 @@ export interface SwarmOptions {
   address: () => string;
   /** The port peers can call, or null while nothing listens. */
   port: () => number | null;
+  /** Ask the peers what they announce even while nothing is shared: adoption needs it. */
+  curious?: () => boolean;
   network?: Omit<ClientOptions, 'signal'>;
   now: () => Date;
 }
@@ -64,16 +67,80 @@ export interface Offer {
   pages: Map<string, PageInput>;
 }
 
-interface Checked {
+/** A holder whose index and sample passed the check. */
+export interface CheckedHolder {
   peerId: string;
   holder: RemoteHolder;
-  client: Client;
   urls: Set<string>;
   root: string;
   entries: PageEntry[];
 }
 
+interface Checked extends CheckedHolder {
+  client: Client;
+}
+
 export type RemoteHolder = Holder & { copy(): Promise<Buffer> };
+
+/**
+ * Downloads the checked copies and keeps the pages that match: same root as
+ * checked, same cleaner, nothing the injection filter would remove.
+ */
+export async function takePages<T extends CheckedHolder>(input: {
+  dir: string;
+  sitemapUrl: string;
+  checked: readonly T[];
+  /** Receives the pages. */
+  pages: Map<string, PageInput>;
+  signal?: AbortSignal;
+  /** Which pages of a holder are wanted at all. */
+  accept?: (theirs: PageEntry, mine: PageInput | undefined) => boolean;
+  failed?: (holder: T) => void;
+}): Promise<void> {
+  const { checked, pages, sitemapUrl, signal } = input;
+  const divergent = new Set<string>();
+  checked.forEach((a, i) => {
+    for (const b of checked.slice(i + 1)) for (const url of divergentUrls(a.entries, b.entries)) divergent.add(url);
+  });
+  // Where two copies disagree, the source decides.
+  const recheck = new Set([...divergent].slice(0, RECHECK_LIMIT));
+  const mine = heldPages(input.dir, sitemapUrl);
+  for (const source of checked) {
+    const { holder, urls, root, entries } = source;
+    const theirs = new Map(entries.map((e) => [e.url, e]));
+    const wanted = [...urls].filter((url) => {
+      if (pages.has(url) || recheck.has(url)) return false;
+      const held = mine?.get(url);
+      const entry = theirs.get(url)!;
+      if (input.accept && !input.accept(entry, held)) return false;
+      if (!held || encodePage(held).hash !== entry.hash) return true;
+      pages.set(url, { ...held, lastmod: entry.lastmod }); // already here: nothing to download
+      return false;
+    });
+    if (wanted.length === 0) continue;
+    try {
+      const copy: Marweb = readMarweb(await holder.copy());
+      const head = copy.checkpoints.at(-1)!;
+      if (copy.manifest.sitemapUrl !== sitemapUrl || head.merkleRoot !== root) throw new Error('not the checked copy');
+      if (head.cleanerVersion !== CLEANER_VERSION) continue;
+      const held = pagesOf(copy);
+      for (const url of wanted) {
+        const page = held.get(url);
+        if (!page || isInjection(page.title) || page.blocks.some(([, text]) => isInjection(text))) continue;
+        pages.set(url, {
+          ...page,
+          // The peer's validators are not trusted: my next request for this page is a full one.
+          etag: null,
+          httpLastModified: null,
+          flags: [...(page.flags ?? []).filter((f) => KEPT_FLAGS.has(f)), FROM_PEER],
+        });
+      }
+    } catch {
+      if (signal?.aborted) throw new FetchError('aborted', 'stopped');
+      input.failed?.(source);
+    }
+  }
+}
 
 const shuffled = <T>(items: readonly T[]): T[] =>
   items.map((item) => [Math.random(), item] as const).sort(([a], [b]) => a - b).map(([, item]) => item);
@@ -179,9 +246,13 @@ export class Swarm {
     this.prune();
   }
 
-  /** One push and pull with each first contact and a few peers met through them. */
-  async gossip(signal?: AbortSignal): Promise<void> {
-    if (this.options.shared().length === 0) return;
+  /**
+   * One push and pull with each first contact and a few peers met through them.
+   * Returns how many answered.
+   */
+  async gossip(signal?: AbortSignal): Promise<number> {
+    if (this.options.shared().length === 0 && !this.options.curious?.()) return 0;
+    let answered = 0;
     const contacts = [...this.options.contacts()];
     const met = new Set([...this.known.values()].map((a) => a.address));
     for (const address of [...contacts, this.address()]) if (address) met.delete(address);
@@ -195,6 +266,7 @@ export class Swarm {
           refuseRedirect: () => 'redirect',
         });
         if (reply.status !== 200) return;
+        answered++;
         const body = JSON.parse(reply.body.toString('utf8')) as { announcements?: unknown; seenAs?: unknown };
         this.receive(body.announcements);
         // Only a contact the user chose is believed about our own address.
@@ -213,6 +285,7 @@ export class Swarm {
     // The first exchange taught us our address: now we can announce.
     if (nameless && this.address() !== null) await Promise.all(contacts.map(exchange));
     this.save();
+    return answered;
   }
 
   /**
@@ -277,65 +350,18 @@ export class Swarm {
         }
       }
       for (const { urls } of checked) for (const url of urls) offer.served.add(url);
-      if (options.download && turn.role === 'download') await this.take(sitemapUrl, checked, offer.pages, options.signal);
+      if (options.download && turn.role === 'download') {
+        await takePages({
+          dir: this.options.dir, sitemapUrl, checked, pages: offer.pages, signal: options.signal,
+          failed: ({ peerId }) => this.exclude(siteId, peerId),
+        });
+      }
     } finally {
       source.close();
       for (const { client } of checked) client.close();
       this.save();
     }
     return offer;
-  }
-
-  /**
-   * Downloads the checked copies and keeps the pages that match: same root as
-   * checked, same cleaner, nothing the injection filter would remove.
-   */
-  private async take(
-    sitemapUrl: string,
-    checked: readonly Checked[],
-    pages: Map<string, PageInput>,
-    signal: AbortSignal | undefined,
-  ): Promise<void> {
-    const divergent = new Set<string>();
-    checked.forEach((a, i) => {
-      for (const b of checked.slice(i + 1)) for (const url of divergentUrls(a.entries, b.entries)) divergent.add(url);
-    });
-    // Where two copies disagree, the source decides.
-    const recheck = new Set([...divergent].slice(0, RECHECK_LIMIT));
-    const mine = heldPages(this.options.dir, sitemapUrl);
-    for (const { holder, urls, root, entries, peerId } of checked) {
-      const theirs = new Map(entries.map((e) => [e.url, e]));
-      const wanted = [...urls].filter((url) => {
-        if (pages.has(url) || recheck.has(url)) return false;
-        const held = mine?.get(url);
-        const entry = theirs.get(url)!;
-        if (!held || encodePage(held).hash !== entry.hash) return true;
-        pages.set(url, { ...held, lastmod: entry.lastmod }); // already here: nothing to download
-        return false;
-      });
-      if (wanted.length === 0) continue;
-      try {
-        const copy: Marweb = readMarweb(await holder.copy());
-        const head = copy.checkpoints.at(-1)!;
-        if (copy.manifest.sitemapUrl !== sitemapUrl || head.merkleRoot !== root) throw new Error('not the checked copy');
-        if (head.cleanerVersion !== CLEANER_VERSION) continue;
-        const held = pagesOf(copy);
-        for (const url of wanted) {
-          const page = held.get(url);
-          if (!page || isInjection(page.title) || page.blocks.some(([, text]) => isInjection(text))) continue;
-          pages.set(url, {
-            ...page,
-            // The peer's validators are not trusted: my next request for this page is a full one.
-            etag: null,
-            httpLastModified: null,
-            flags: [...(page.flags ?? []).filter((f) => KEPT_FLAGS.has(f)), FROM_PEER],
-          });
-        }
-      } catch {
-        if (signal?.aborted) throw new FetchError('aborted', 'stopped');
-        this.exclude(siteIdOf(sitemapUrl), peerId);
-      }
-    }
   }
 
   /**
@@ -385,7 +411,7 @@ export class Swarm {
   }
 
   /** Reading a copy is costly, and a peer asks several things of the same one. */
-  private holderFor(file: string): Holder {
+  holderFor(file: string): Holder {
     const { mtimeMs } = statSync(file);
     const known = this.copies.get(file);
     if (known?.mtimeMs === mtimeMs) return known.holder;
@@ -427,7 +453,11 @@ export class Swarm {
 
   private load(): void {
     try {
-      const state = JSON.parse(readFileSync(join(this.options.dir, 'peers.json'), 'utf8')) as {
+      const file = join(this.options.dir, 'announcements.json');
+      // Before invitations, announcements lived in peers.json, which now holds the peers the user chose.
+      const old = join(this.options.dir, 'peers.json');
+      const moving = !existsSync(file) && existsSync(old);
+      const state = JSON.parse(readFileSync(moving ? old : file, 'utf8')) as {
         announcements: SiteAnnouncement[];
         excluded: [string, number][];
         seenAs: string | null;
@@ -436,13 +466,14 @@ export class Swarm {
       for (const a of state.announcements) if (readAnnouncement(a, now)) this.known.set(`${a.publicKey} ${a.sitemapUrl}`, a);
       for (const [key, until] of state.excluded) if (until > now.getTime()) this.excluded.set(key, until);
       this.seenAs = state.seenAs;
+      if (moving) this.save();
     } catch {
       // No peer met yet, or a damaged file.
     }
   }
 
   private save(): void {
-    const file = join(this.options.dir, 'peers.json');
+    const file = join(this.options.dir, 'announcements.json');
     const state = { announcements: [...this.known.values()], excluded: [...this.excluded], seenAs: this.seenAs };
     try {
       writeFileSync(`${file}.tmp`, JSON.stringify(state));
