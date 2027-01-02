@@ -13,6 +13,8 @@
   <header>
     <a class="brand" href="#">MARWEB</a>
     <span id="slots"></span>
+    <a href="#peers"><span data-t="navPeers"></span> <span id="pending" class="badge" hidden></span></a>
+    <a href="#blocked" data-t="navBlocked"></a>
     <a href="#settings" data-t="settings"></a>
   </header>
 
@@ -21,9 +23,11 @@
       <form id="add">
         <label for="address" data-t="addLabel"></label>
         <div class="row">
-          <input id="address" name="address" autocomplete="off" spellcheck="false" autofocus required>
-          <button data-t="add"></button>
+          <textarea id="address" name="address" rows="1" autocomplete="off" spellcheck="false" autofocus required data-p="addPlaceholder"></textarea>
+          <button id="add-button" data-t="add"></button>
         </div>
+        <p class="hint" data-t="addHint"></p>
+        <div id="queue" hidden></div>
         <label id="share-row" class="check" hidden><input id="share-new" type="checkbox"> <span data-t="shareNew"></span></label>
         <p id="add-error" class="error" role="alert"></p>
       </form>
@@ -46,7 +50,45 @@
       <div id="sharing" class="explain"></div>
     </section>
 
-    <section id="site" hidden></section>
+    <section id="site" hidden>
+      <div id="site-info"></div>
+      <div id="site-more"></div>
+      <div id="site-sharing" class="explain"></div>
+    </section>
+
+    <section id="friends" hidden>
+      <h1 data-t="friends"></h1>
+      <p data-t="friendsIntro"></p>
+      <div class="explain">
+        <p data-t="friendsDoes"></p>
+        <p data-t="friendsCost"></p>
+        <p data-t="friendsSeen"></p>
+        <p data-t="friendsNever"></p>
+      </div>
+      <label class="check"><input id="invite-on" type="checkbox"> <span data-t="friendsOn"></span></label>
+      <div id="with-invitations" hidden>
+        <div id="me"></div>
+        <form id="invite">
+          <h2 data-t="addPeer"></h2>
+          <label for="their-id" data-t="theirId"></label>
+          <textarea id="their-id" rows="3" spellcheck="false" required placeholder="marweb-peer:v1:…"></textarea>
+          <label for="their-label" data-t="theirLabel"></label>
+          <input id="their-label" class="wide" type="text" maxlength="60" autocomplete="off">
+          <div class="actions"><button data-t="addPeer"></button></div>
+          <p id="invite-error" class="error" role="alert"></p>
+        </form>
+        <ul id="peer-list" class="cards"></ul>
+        <button id="check-peers" type="button" class="quiet" data-t="checkNow"></button>
+      </div>
+    </section>
+
+    <section id="blocked" hidden>
+      <h1 data-t="blockedTitle"></h1>
+      <p data-t="blockedIntro"></p>
+      <ul id="blocked-list" class="cards"></ul>
+      <button id="export-blocked" type="button" class="quiet" data-t="exportBlocked" hidden></button>
+      <p class="hint" data-t="exportHint"></p>
+    </section>
 
     <section id="settings" hidden>
       <h1 data-t="settings"></h1>
@@ -54,6 +96,28 @@
         <label for="max" data-t="maxPages"></label>
         <input id="max" type="number" min="1" max="50000" step="1">
         <p class="hint" data-t="maxHint"></p>
+        <h2 data-t="extension"></h2>
+        <p id="usage"></p>
+        <p class="hint" data-t="extensionHint"></p>
+        <label for="extra-mb" data-t="extraMB"></label>
+        <div class="row">
+          <input id="extra-mb" type="number" min="0" step="1">
+          <button type="button" class="quiet" data-add="10">+10</button>
+          <button type="button" class="quiet" data-add="20">+20</button>
+          <button type="button" class="quiet" data-add="30">+30</button>
+        </div>
+        <label for="extra-words" data-t="extraWords"></label>
+        <input id="extra-words" type="number" min="0" step="1">
+        <label for="extra-sites" data-t="extraSites"></label>
+        <input id="extra-sites" type="number" min="0" max="40" step="1">
+        <label class="check"><input id="generous" type="checkbox"> <span data-t="generous"></span></label>
+        <p class="hint" data-t="generousHint"></p>
+        <h2 data-t="adoption"></h2>
+        <label class="check"><input id="adopt" type="checkbox"> <span data-t="adopt"></span></label>
+        <p class="hint" data-t="adoptHint"></p>
+        <label for="approved" data-t="approved"></label>
+        <textarea id="approved" rows="3" spellcheck="false" placeholder="example.org"></textarea>
+        <h2 data-t="otherSettings"></h2>
         <label for="language" data-t="language"></label>
         <select id="language">
           <option value="" data-t="automatic"></option>

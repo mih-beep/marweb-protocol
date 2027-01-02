@@ -2,7 +2,11 @@
 // inserted as text, never as HTML, because this page holds the token.
 const TEXT = {
   fr: {
-    settings: 'Réglages', addLabel: 'Adresse du site (par exemple example.org). Son sitemap est cherché automatiquement.', add: 'Ajouter',
+    settings: 'Réglages', addLabel: 'Site à suivre', add: 'Ajouter',
+    addPlaceholder: 'URL du site (ex. example.org) — le sitemap est trouvé automatiquement',
+    addHint: 'Plusieurs sites : une adresse par ligne (Maj + Entrée pour aller à la ligne).',
+    addMany: (n) => `Suivre ${n} sites`, queueHint: (n) => `Ils seront lus un par un. Places libres : ${n}.`,
+    navPeers: 'Pairs', navBlocked: 'Blocages',
     searchLabel: 'Chercher dans tes copies', search: 'Chercher', latest: 'les plus récentes d’abord',
     allSites: 'Tous les sites', slots: (n, max) => `${n} / ${max} sites`, maxPages: 'Pages au plus par site',
     maxHint: '300 pour une copie légère (environ 4 Mo par site, index de recherche compris), 5 000 par défaut (environ 60 Mo). Vaut à partir de la prochaine lecture.',
@@ -31,14 +35,66 @@ const TEXT = {
     peers: 'Pairs à contacter (une adresse hôte:port par ligne)', peersHint: 'Il suffit d’un pair : les autres se découvrent par lui. Sur une même machine ou un même réseau, mets l’adresse de l’autre des deux côtés.',
     publicAddress: 'Mon adresse vue par les autres (facultatif)', publicHint: 'À remplir derrière une box ou une redirection de port, sous la forme hôte:port.',
     listening: (p) => `MARWEB écoute les pairs sur le port ${p}.`, local: (l) => `Sur ton réseau : ${l}.`, known: (n) => `Annonces reçues : ${n}.`,
-    silent: 'Rien n’écoute : aucun site n’est partagé.',
+    silent: 'Rien n’écoute : aucun site partagé, échange par invitation et adoption désactivés.',
     sharingTitle: (n) => (n === 0 ? 'Partage désactivé (réglage de départ)' : `Partage activé pour ${n} site${n > 1 ? 's' : ''}`),
     shareOff: 'Désactivé : ta machine lit les sites et les garde pour toi. Rien n’est envoyé à des pairs et aucun port ne leur est ouvert. Les sites lus voient tes demandes, comme avec un navigateur.',
     shareOn: 'Activé, site par site : tu sers ce site aux pairs et tu peux recevoir leur copie de ce même site. Sans partage, pas de réception.',
-    shareSeen: 'Ce que les pairs voient alors : ton adresse IP, l’adresse de chaque site partagé, une clé propre à ce site, les moments où tu es joignable et les dates de lecture inscrites dans la copie. Les échanges entre pairs ne sont pas chiffrés.',
+    shareSeen: 'Ce que les pairs voient alors : ton adresse IP, l’adresse de chaque site partagé, une clé propre à ce site, les moments où tu es joignable et les dates de lecture inscrites dans la copie. Les échanges du partage public ne sont pas chiffrés (ceux avec un pair invité le sont).',
     shareCost: 'Ce que ça coûte : de la bande passante quand un pair prend des pages, et un port ouvert sur ta machine tant qu’un site est partagé.',
     shareNever: 'Jamais envoyés aux pairs : tes recherches, ton journal hebdomadaire, tes clés privées, les sites non partagés.',
-    files: 'Mes fichiers', filesHint: 'Les copies, les clés et les réglages sont dans ce dossier, sur cette machine.', file: 'Fichier', copyPath: 'Copier le chemin',
+    files: 'Mes fichiers', filesHint: 'Les copies, les clés et les réglages sont dans ce dossier, sur cette machine. Ce que tu télécharges avec les boutons arrive, lui, dans le dossier Téléchargements de ton navigateur (souvent ~/Downloads).',
+    file: 'Fichier', copyPath: 'Copier le chemin', kept: (n, size) => `${n} gardée${n > 1 ? 's' : ''} · ${size}`,
+    discovered: 'Pas de sitemap : les pages sont trouvées en suivant les liens. Gardé pour toi, non échangé avec les pairs.',
+    truncated: 'Place pleine : des pages ont été laissées de côté (Réglages, section Place et sites).',
+    adopted: 'Adopté : le réseau en gardait trop peu.', notServed: 'Au-delà de la part donnée au réseau : non servi.',
+    pace: 'Rythme de ce site', paceAuto: 'Automatique (selon les changements)',
+    paceHours: (h) => (h === 168 ? 'Chaque semaine' : `Toutes les ${h} h`),
+    paceHint: 'Un rythme court coûte de la batterie, des données et de la place surtout quand le site change. Un site calme qui date ses pages ne coûte presque rien, même toutes les 2 h. Les règles du site et ses délais passent toujours avant.',
+    paceUndated: 'Ce site ne date pas toutes ses pages : à chaque lecture, elles sont toutes redemandées.',
+    download: 'Télécharger', downloadAll: 'Télécharger .marweb', choosePages: 'Choisir des pages…', closePages: 'Fermer le choix',
+    downloadChosen: (n) => `Télécharger ${n} page${n > 1 ? 's' : ''}`, filter: 'Filtrer par titre ou adresse',
+    checkShown: (n) => `Tout cocher (${n})`, checkNone: 'Tout décocher', more: (n) => `… ${n} autres : affine le filtre.`,
+    asMarweb: 'Copie signée (.marweb)', asJson: 'Lisible : JSON', asMarkdown: 'Lisible : Markdown',
+    downloadHint: 'Le fichier .marweb d’une sélection est signé à nouveau avec une clé qui ne sert qu’une fois. JSON et Markdown sont pour la lecture, sans preuve.',
+    downloadAndroid: 'Le téléchargement n’est pas disponible dans l’application Android pour l’instant.',
+    otherSettings: 'Autres réglages', extension: 'Place et sites', usage: (used, of, n, places, words) => `Utilisé : ${used} sur ${of} · ${n} / ${places} sites · ${words} mots.`,
+    extensionHint: 'Au départ : 10 sites et 600 Mo de copies et d’index (garde environ 1 Go libre : le reste sert de marge). Ce sont des maximums : ne pas les remplir ne coûte rien.',
+    extraMB: 'Place en plus (Mo)', extraWords: 'Ou en millions de mots (environ 12 Mo le million)', extraSites: 'Sites en plus',
+    generous: 'Mode généreux : la place et les sites en plus servent aussi au réseau',
+    generousHint: 'Désactivé : l’extension est ton confort personnel ; le réseau reçoit au plus 10 sites et 600 Mo. Activé : plus de bande passante envoyée.',
+    adoption: 'Adoption', adopt: 'Adopter des sites en manque chez les pairs',
+    adoptHint: 'Désactivé au départ. Activé : MARWEB mesure ce que le réseau garde des sites que tu approuves ici, en lisant quelques pages pour contrôler les copies ; les pairs contactés voient alors ton adresse IP et ces sites. S’il en manque un, il le suit sur une place libre et le partage. Il faut au moins un pair à contacter. Tes propres sites passent toujours avant.',
+    approved: 'Sites que tu approuves (une adresse par ligne, 20 au plus)',
+    friends: 'Pairs de confiance',
+    friendsIntro: 'Deux personnes qui se connaissent échangent les sites qu’elles choisissent, sans annuaire ni serveur. Indépendant du partage public.',
+    friendsDoes: 'Ce que ça fait : tu colles l’identifiant de l’autre, il accepte, puis chacun coche les sites. Un site ne circule que si vous l’avez coché tous les deux.',
+    friendsCost: 'Ce que ça coûte : un port ouvert sur ta machine tant que c’est activé, et un peu de bande passante. Au moins l’une des deux machines doit pouvoir être jointe (même réseau, adresse publique, ou port 6281 redirigé).',
+    friendsSeen: 'Ce que le pair voit : ton adresse IP, tes clés publiques, les sites que tu coches pour lui et les dates de lecture. Les messages sont chiffrés entre vous deux ; ce chiffrement n’a pas été audité.',
+    friendsNever: 'Jamais envoyés : tes recherches, tes autres sites, ton journal, tes clés privées.',
+    friendsOn: 'Activer l’échange par invitation', myId: 'Mon identifiant', copyId: 'Copier mon identifiant',
+    myIdHint: 'Envoie-le par le moyen de ton choix, à quelqu’un de confiance seulement : il contient ton adresse IP.',
+    fingerprint: (id) => `Empreinte : ${id.match(/.{4}/g).join(' ')}`, addresses: (a) => `Adresses indiquées : ${a}`,
+    addPeer: 'Ajouter un pair', theirId: 'Colle son identifiant', theirLabel: 'Son nom pour toi (reste ici, jamais envoyé)',
+    askedBy: 'Demande d’échange', accept: 'Accepter', refuse: 'Refuser', revoke: 'Révoquer', forget: 'Retirer de la liste',
+    confirmRevoke: 'Révoquer ce pair ? L’échange s’arrête ; les copies déjà reçues restent des deux côtés.',
+    checkNow: 'Vérifier maintenant', noPeers: 'Aucun pair pour l’instant.',
+    status: {
+      invited: 'En attente de sa réponse. La demande arrivera quand sa machine sera en ligne.', asked: 'Te demande d’échanger.',
+      refused: 'Tu as refusé.', trusted: 'Pair de confiance', revoked: 'Révoqué. Sa machine l’apprendra à la prochaine rencontre.', ended: 'Terminé par ce pair.',
+    },
+    lastSeen: (d) => `Vu le ${d}`, mine: 'Sites que je partage avec ce pair', theirs: 'Ce pair partage', followShare: 'Ajouter et échanger',
+    exchanged: 'échangé', tickIt: 'coche-le ci-dessus pour échanger', rename: 'Nom',
+    blockedTitle: 'Sites désirés mais bloqués',
+    blockedIntro: 'MARWEB ne contourne aucun blocage : il le note. Cette liste reste sur ta machine. Chaque site est revu chaque jour, par ses règles seulement.',
+    blockedNone: 'Aucun blocage pour l’instant.', blockedFree: 'Site public et gratuit bloqué', declareFree: 'Ce site est public et gratuit (c’est toi qui le dis)',
+    knownFree: 'Contenu libre connu', partialBlock: 'Une partie des pages seulement.', checked: (d) => `Vérifié le ${d}`, drop: 'Retirer de la liste',
+    motif: {
+      robots_disallow: 'Interdit par robots.txt', tdmrep_optout: 'Droits réservés (TDMRep)', http_401: 'Connexion demandée (401)',
+      http_403: 'Accès refusé (403)', paywall: 'Pages payantes', captcha: 'Vérification anti-robot', dns_timeout: 'Pas de réponse (nom ou délai)', other: 'Autre blocage',
+    },
+    category: { refusal: 'Refus explicite du site', technical: 'Blocage technique, pas forcément voulu', restricted: 'Accès réservé (légitime)' },
+    exportBlocked: 'Exporter la liste (sans donnée personnelle)',
+    exportHint: 'Rien n’est publié par MARWEB : l’export est un fichier que tu envoies toi-même, si tu le veux. Ne t’en sers pas pour harceler un site.',
     problem: {
       robots: 'Ce site refuse les robots comme MARWEB. Il n’est pas lu.',
       tdm: 'Ce site réserve ses droits sur la fouille de textes. Il n’est pas lu.',
@@ -46,7 +102,7 @@ const TEXT = {
       'no-sitemap': 'Aucun sitemap trouvé à cette adresse.', unreachable: 'Le site ne répond pas : ta connexion, ou le site qui refuse les lectures automatiques.',
       'blocked-address': 'Cette adresse n’est pas sur l’Internet public.', 'rate-limited': 'Le site demande de ralentir : lecture arrêtée.',
       shrunk: 'Le sitemap a perdu plus de la moitié de ses pages : l’ancienne copie est gardée.', empty: 'Aucune page à garder.',
-      error: 'Erreur inattendue (voir le terminal).',
+      error: 'Erreur inattendue (voir le terminal).', quota: 'Plus de place pour ce site : ajoute de la place dans les réglages ou retire un site.',
     },
     reason: {
       robots: 'interdites par robots.txt', tdm: 'droits réservés', auth: 'connexion demandée ou robot bloqué', paywall: 'payantes',
@@ -58,12 +114,20 @@ const TEXT = {
       crawl_in_progress: 'Rien pour l’instant : la lecture est en cours.', site_refused: 'Ce site refuse d’être lu : il n’y a pas de copie.',
     },
     errors: {
-      bad_address: 'Ce n’est pas une adresse web.', site_limit: 'Tu suis déjà 10 sites. Lequel remplacer ?',
+      bad_address: 'Ce n’est pas une adresse web.', site_limit: (n) => `Tu suis déjà ${n} sites. Lequel remplacer ? Tu peux aussi ajouter des places dans les réglages.`,
+      share_limit: 'C’est plus que ce que ta machine donne au réseau (10 sites et 600 Mo, sauf en mode généreux).',
+      cannot_share: 'Un site sans sitemap ne s’échange pas.', bad_export: 'Rien à télécharger avec ce choix.',
+      bad_identifier: 'Identifiant incomplet ou abîmé : colle-le en entier.', own_identifier: 'C’est ton propre identifiant.',
+      unknown_peer: 'Ce pair n’est plus dans la liste.', unknown_site: 'Ce site n’est plus dans la liste.',
       bad_settings: 'Réglage refusé : vérifie les adresses (application : http://127.0.0.1:8080 ; pair : 127.0.0.1:6281).', bad_argument: 'Écris ce que tu cherches.',
     },
   },
   en: {
-    settings: 'Settings', addLabel: 'Address of the site (for example example.org). Its sitemap is looked for automatically.', add: 'Add',
+    settings: 'Settings', addLabel: 'Site to follow', add: 'Add',
+    addPlaceholder: 'Site URL (e.g. example.org) — the sitemap is found automatically',
+    addHint: 'Several sites: one address per line (Shift + Enter for a new line).',
+    addMany: (n) => `Follow ${n} sites`, queueHint: (n) => `They will be read one by one. Free places: ${n}.`,
+    navPeers: 'Peers', navBlocked: 'Blocked',
     searchLabel: 'Search your copies', search: 'Search', latest: 'latest first', allSites: 'All sites',
     slots: (n, max) => `${n} / ${max} sites`, maxPages: 'Pages per site at most',
     maxHint: '300 for a light copy (about 4 MB per site, search index included), 5,000 by default (about 60 MB). Applies from the next reading.',
@@ -92,14 +156,66 @@ const TEXT = {
     peers: 'Peers to contact (one host:port address per line)', peersHint: 'One peer is enough: the others are found through it. On one machine or one network, give each the address of the other.',
     publicAddress: 'My address as others see it (optional)', publicHint: 'Needed behind a router or a port forward, as host:port.',
     listening: (p) => `MARWEB listens for peers on port ${p}.`, local: (l) => `On your network: ${l}.`, known: (n) => `Announcements received: ${n}.`,
-    silent: 'Nothing is listening: no site is shared.',
+    silent: 'Nothing is listening: no site is shared, exchange by invitation and adoption are off.',
     sharingTitle: (n) => (n === 0 ? 'Sharing is off (starting setting)' : `Sharing is on for ${n} site${n > 1 ? 's' : ''}`),
     shareOff: 'Off: your machine reads the sites and keeps them for you. Nothing is sent to peers and no port is opened to them. The sites you read see your requests, as with a browser.',
     shareOn: 'On, site by site: you serve this site to peers and can receive their copy of that same site. No sharing, no receiving.',
-    shareSeen: 'What peers then see: your IP address, the address of each shared site, a key specific to that site, when you can be reached, and the reading dates written in the copy. Exchanges between peers are not encrypted.',
+    shareSeen: 'What peers then see: your IP address, the address of each shared site, a key specific to that site, when you can be reached, and the reading dates written in the copy. Exchanges of public sharing are not encrypted (those with an invited peer are).',
     shareCost: 'What it costs: bandwidth when a peer takes pages, and a port open on your machine while a site is shared.',
     shareNever: 'Never sent to peers: your searches, your weekly journal, your private keys, the sites you do not share.',
-    files: 'My files', filesHint: 'The copies, the keys and the settings are in this folder, on this machine.', file: 'File', copyPath: 'Copy the path',
+    files: 'My files', filesHint: 'The copies, the keys and the settings are in this folder, on this machine. What you download with the buttons goes to your browser’s download folder instead (often ~/Downloads).',
+    file: 'File', copyPath: 'Copy the path', kept: (n, size) => `${n} kept · ${size}`,
+    discovered: 'No sitemap: the pages are found by following links. Kept for you, not exchanged with peers.',
+    truncated: 'No room left: some pages were left out (Settings, section Space and sites).',
+    adopted: 'Adopted: the network kept too little of it.', notServed: 'Beyond what you give the network: not served.',
+    pace: 'Pace of this site', paceAuto: 'Automatic (follows the changes)',
+    paceHours: (h) => (h === 168 ? 'Every week' : `Every ${h} h`),
+    paceHint: 'A short pace costs battery, data and space mostly when the site changes. A quiet site that dates its pages costs almost nothing, even every 2 h. The site’s rules and delays always come first.',
+    paceUndated: 'This site does not date all its pages: each reading asks for all of them again.',
+    download: 'Download', downloadAll: 'Download .marweb', choosePages: 'Choose pages…', closePages: 'Close the choice',
+    downloadChosen: (n) => `Download ${n} page${n === 1 ? '' : 's'}`, filter: 'Filter by title or address',
+    checkShown: (n) => `Tick all (${n})`, checkNone: 'Untick all', more: (n) => `… ${n} more: narrow the filter.`,
+    asMarweb: 'Signed copy (.marweb)', asJson: 'Readable: JSON', asMarkdown: 'Readable: Markdown',
+    downloadHint: 'The .marweb file of a selection is signed again with a key used only once. JSON and Markdown are for reading, without proof.',
+    downloadAndroid: 'Downloading is not available in the Android application for now.',
+    otherSettings: 'Other settings', extension: 'Space and sites', usage: (used, of, n, places, words) => `Used: ${used} of ${of} · ${n} / ${places} sites · ${words} words.`,
+    extensionHint: 'To start with: 10 sites and 600 MB of copies and index (keep about 1 GB free: the rest is margin). These are maximums: not filling them costs nothing.',
+    extraMB: 'More space (MB)', extraWords: 'Or in millions of words (about 12 MB per million)', extraSites: 'More sites',
+    generous: 'Generous mode: the added space and sites also serve the network',
+    generousHint: 'Off: the extension is for your own comfort; the network gets at most 10 sites and 600 MB. On: more bandwidth sent.',
+    adoption: 'Adoption', adopt: 'Adopt sites the peers keep too little of',
+    adoptHint: 'Off to start with. On: MARWEB measures what the network keeps of the sites you approve here, reading a few pages to check the copies; the peers contacted then see your IP address and those sites. When one is lacking, it follows it on a free place and shares it. At least one peer to contact is needed. Your own sites always come first.',
+    approved: 'Sites you approve (one address per line, 20 at most)',
+    friends: 'Trusted peers',
+    friendsIntro: 'Two people who know each other exchange the sites they choose, with no directory and no server. Separate from public sharing.',
+    friendsDoes: 'What it does: you paste the other’s identifier, they accept, then each ticks sites. A site only travels when you both ticked it.',
+    friendsCost: 'What it costs: a port open on your machine while it is on, and some bandwidth. At least one of the two machines must be reachable (same network, public address, or port 6281 forwarded).',
+    friendsSeen: 'What the peer sees: your IP address, your public keys, the sites you tick for them and the reading dates. Messages are encrypted between you two; this encryption has not been audited.',
+    friendsNever: 'Never sent: your searches, your other sites, your journal, your private keys.',
+    friendsOn: 'Turn on exchange by invitation', myId: 'My identifier', copyId: 'Copy my identifier',
+    myIdHint: 'Send it by whatever means you like, to someone you trust only: it contains your IP address.',
+    fingerprint: (id) => `Fingerprint: ${id.match(/.{4}/g).join(' ')}`, addresses: (a) => `Addresses given: ${a}`,
+    addPeer: 'Add a peer', theirId: 'Paste their identifier', theirLabel: 'Your name for them (stays here, never sent)',
+    askedBy: 'Request to exchange', accept: 'Accept', refuse: 'Refuse', revoke: 'Revoke', forget: 'Remove from the list',
+    confirmRevoke: 'Revoke this peer? The exchange stops; copies already received remain on both sides.',
+    checkNow: 'Check now', noPeers: 'No peer yet.',
+    status: {
+      invited: 'Waiting for their answer. The request will arrive when their machine is online.', asked: 'Asks to exchange with you.',
+      refused: 'You refused.', trusted: 'Trusted peer', revoked: 'Revoked. Their machine will learn it at the next meeting.', ended: 'Ended by this peer.',
+    },
+    lastSeen: (d) => `Seen on ${d}`, mine: 'Sites I share with this peer', theirs: 'This peer shares', followShare: 'Add and exchange',
+    exchanged: 'exchanged', tickIt: 'tick it above to exchange', rename: 'Name',
+    blockedTitle: 'Wanted but blocked sites',
+    blockedIntro: 'MARWEB gets round no block: it writes it down. This list stays on your machine. Each site is looked at every day, through its rules only.',
+    blockedNone: 'No block so far.', blockedFree: 'Public and free site, blocked', declareFree: 'This site is public and free (your own word)',
+    knownFree: 'Known free content', partialBlock: 'Only some of the pages.', checked: (d) => `Checked on ${d}`, drop: 'Remove from the list',
+    motif: {
+      robots_disallow: 'Forbidden by robots.txt', tdmrep_optout: 'Rights reserved (TDMRep)', http_401: 'Sign-in asked (401)',
+      http_403: 'Access denied (403)', paywall: 'Paid pages', captcha: 'Robot check', dns_timeout: 'No answer (name or delay)', other: 'Other block',
+    },
+    category: { refusal: 'Stated refusal of the site', technical: 'Technical block, not necessarily meant', restricted: 'Reserved access (legitimate)' },
+    exportBlocked: 'Export the list (no personal data)',
+    exportHint: 'MARWEB publishes nothing: the export is a file you send yourself, if you want to. Do not use it to harass a site.',
     problem: {
       robots: 'This site refuses robots such as MARWEB. It is not read.',
       tdm: 'This site reserves text and data mining rights. It is not read.',
@@ -107,7 +223,7 @@ const TEXT = {
       unreachable: 'The site does not answer: your connection, or the site refusing automated reading.', 'blocked-address': 'This address is not on the public Internet.',
       'rate-limited': 'The site asks to slow down: reading stopped.',
       shrunk: 'The sitemap lost more than half of its pages: the old copy is kept.', empty: 'No page to keep.',
-      error: 'Unexpected error (see the terminal).',
+      error: 'Unexpected error (see the terminal).', quota: 'No room left for this site: add space in the settings or remove a site.',
     },
     reason: {
       robots: 'forbidden by robots.txt', tdm: 'rights reserved', auth: 'sign-in required or robot blocked', paywall: 'paid',
@@ -119,7 +235,11 @@ const TEXT = {
       crawl_in_progress: 'Nothing yet: the reading is in progress.', site_refused: 'This site refuses to be read: there is no copy.',
     },
     errors: {
-      bad_address: 'This is not a web address.', site_limit: 'You already follow 10 sites. Which one should go?',
+      bad_address: 'This is not a web address.', site_limit: (n) => `You already follow ${n} sites. Which one should go? You can also add places in the settings.`,
+      share_limit: 'This is more than your machine gives the network (10 sites and 600 MB, unless in generous mode).',
+      cannot_share: 'A site without sitemap is not exchanged.', bad_export: 'Nothing to download with this choice.',
+      bad_identifier: 'Incomplete or damaged identifier: paste the whole of it.', own_identifier: 'This is your own identifier.',
+      unknown_peer: 'This peer is no longer on the list.', unknown_site: 'This site is no longer on the list.',
       bad_settings: 'Setting refused: check the addresses (application: http://127.0.0.1:8080; peer: 127.0.0.1:6281).', bad_argument: 'Type what you are looking for.',
     },
   },
@@ -129,6 +249,9 @@ const token = document.querySelector('meta[name="marweb-token"]').content;
 // Set when other programs of this device can reach the port: they then need the token.
 const isPrivate = document.querySelector('meta[name="marweb-private"]').content === '1';
 const $ = (selector) => document.querySelector(selector);
+// The Android window cannot save a file yet.
+const noDownloads = /; wv\)/.test(navigator.userAgent);
+const RHYTHMS = [2, 3, 6, 12, 24, 48, 168];
 let t = TEXT.fr;
 let sites = [];
 let asked = [];
@@ -137,6 +260,15 @@ let contacts = 0;
 let files = { dir: '', sites: {} };
 let max = 10;
 let shown = '';
+let friends = { enabled: false, me: null, peers: [] };
+let blocked = [];
+let usage = null;
+let friendsShown = '';
+/** What is ticked off in the list of addresses being added. */
+const unticked = new Set();
+/** The choice of pages of the site on screen: kept while the rest is redrawn. */
+let picker = { id: null, open: false, pages: null, read: null, chosen: new Set(), filter: '', format: 'marweb' };
+let moreShown = '';
 
 /** Builds an element. Strings become text nodes. */
 function h(tag, props = {}, ...children) {
@@ -163,8 +295,14 @@ function translate(language) {
   t = TEXT[code];
   document.documentElement.lang = code;
   for (const element of document.querySelectorAll('[data-t]')) element.textContent = t[element.dataset.t];
-  shown = '';
+  for (const element of document.querySelectorAll('[data-p]')) element.placeholder = t[element.dataset.p];
+  shown = friendsShown = moreShown = '';
 }
+
+const why = (error) => {
+  const known = t.errors[error.code];
+  return typeof known === 'function' ? known(max) : known ?? error.message;
+};
 
 const date = (iso) => (iso ? new Date(iso).toLocaleDateString(document.documentElement.lang, { dateStyle: 'medium' }) : '—');
 function size(bytes) {
@@ -209,8 +347,12 @@ function sharingHelp() {
   ];
 }
 
-const act = (method, path) => async () => {
-  await api(method, path);
+const act = (method, path, body) => async () => {
+  try {
+    await api(method, path, body);
+  } catch (error) {
+    alert(why(error));
+  }
   await poll();
 };
 
@@ -238,7 +380,7 @@ function actions(site) {
       ? h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/stop`) }, t.stop)
       : h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/refresh`) }, site.status === 'stopped' ? t.resume : t.refresh),
     site.status === 'waiting' ? h('button', { type: 'button', onclick: act('POST', `sites/${site.id}/refresh`) }, t.readNow) : null,
-    site.status === 'refused' ? null : shareButton(site),
+    site.status === 'refused' || site.discovered ? null : shareButton(site),
     h('button', {
       type: 'button',
       className: 'quiet',
@@ -251,11 +393,22 @@ function actions(site) {
   );
 }
 
+/** What is particular about a site, in a sentence each. */
+const notes = (site) =>
+  [
+    site.discovered ? t.discovered : null,
+    site.truncated ? t.truncated : null,
+    site.adopted ? t.adopted : null,
+    site.shared && !site.served && site.pages > 0 ? t.notServed : null,
+  ].filter(Boolean).map((text) => h('p', { className: 'hint' }, text));
+
 function card(site) {
   return h('li', { className: `card ${site.status}` },
     h('div', { className: 'title' }, h('strong', {}, site.host), h('a', { href: `#site/${site.id}` }, t.details)),
     h('p', {}, statusLine(site)),
     site.status === 'crawling' && site.selected ? h('progress', { max: site.selected, value: site.done }) : null,
+    site.status === 'crawling' && site.kept ? h('p', { className: 'hint' }, t.kept(site.kept, size(site.liveBytes ?? 0))) : null,
+    ...notes(site),
     site.skipped.paywall ? h('p', { className: 'hint' }, t.paid(site.skipped.paywall)) : null,
     site.status === 'ready' && site.everyDays > 1 ? h('p', { className: 'hint' }, t.slowed(site.everyDays)) : null,
     !busy(site) && site.retryAt ? h('p', { className: 'hint' }, t.retry(date(site.retryAt))) : null,
@@ -271,6 +424,7 @@ function sheet(site) {
     h('a', { href: '#' }, `← ${t.back}`),
     h('h1', {}, site.host),
     h('p', {}, statusLine(site)),
+    ...notes(site),
     h('dl', {},
       ...row(t.sitemap, site.sitemapUrl ?? site.input),
       ...row(t.size, size(site.bytes)),
@@ -285,8 +439,247 @@ function sheet(site) {
     skipped.length ? h('h2', {}, t.skipped) : null,
     h('ul', {}, ...skipped.map(([reason, n]) => h('li', {}, `${n} — ${t.reason[reason] ?? reason}`))),
     actions(site),
-    site.status === 'refused' ? null : h('div', { className: 'explain' }, ...sharingHelp()),
   ].filter(Boolean);
+}
+
+/** Asks for a file and lets the browser save it. */
+async function download(path, body) {
+  try {
+    const file = await api('POST', path, body);
+    const link = h('a', { href: file.download });
+    document.body.append(link);
+    link.click();
+    link.remove();
+  } catch (error) {
+    alert(why(error));
+  }
+}
+
+function paceChoice(site) {
+  const select = h('select', {
+    id: 'pace',
+    onchange: (event) => void act('PATCH', `sites/${site.id}`, { every: Number(event.target.value) || null })(),
+  }, h('option', { value: '' }, t.paceAuto), ...RHYTHMS.map((hours) => h('option', { value: String(hours) }, t.paceHours(hours))));
+  select.value = site.every ? String(site.every) : '';
+  return [
+    h('label', { htmlFor: 'pace' }, t.pace),
+    select,
+    h('p', { className: 'hint' }, t.paceHint),
+    site.pages > 0 && !site.dated ? h('p', { className: 'hint' }, t.paceUndated) : null,
+  ];
+}
+
+function pagePicker(site) {
+  const list = h('ul', { className: 'pages' });
+  const go = h('button', {
+    type: 'button',
+    onclick: () => download(`sites/${site.id}/export`, { format: picker.format, urls: [...picker.chosen] }),
+  });
+  const all = h('button', { type: 'button', className: 'quiet' });
+  const matching = () => {
+    const wanted = picker.filter.toLowerCase();
+    return picker.pages.filter((p) => !wanted || `${p.title} ${p.url}`.toLowerCase().includes(wanted));
+  };
+  const count = () => {
+    go.textContent = t.downloadChosen(picker.chosen.size);
+    go.disabled = picker.chosen.size === 0;
+  };
+  // Only this list is redrawn while choosing, so that typing and scrolling are not lost.
+  const fill = () => {
+    const found = matching();
+    all.textContent = t.checkShown(found.length);
+    list.replaceChildren(
+      ...found.slice(0, 200).map((page) => h('li', {},
+        h('label', { className: 'check' },
+          h('input', {
+            type: 'checkbox',
+            checked: picker.chosen.has(page.url),
+            onchange: (event) => {
+              if (event.target.checked) picker.chosen.add(page.url);
+              else picker.chosen.delete(page.url);
+              count();
+            },
+          }),
+          ' ', page.title || page.url),
+        h('span', { className: 'hint' }, page.url))),
+      ...(found.length > 200 ? [h('li', { className: 'hint' }, t.more(found.length - 200))] : []),
+    );
+    count();
+  };
+  all.onclick = () => {
+    for (const page of matching()) picker.chosen.add(page.url);
+    fill();
+  };
+  const format = h('select', { onchange: (event) => (picker.format = event.target.value) },
+    h('option', { value: 'marweb' }, t.asMarweb), h('option', { value: 'json' }, t.asJson), h('option', { value: 'markdown' }, t.asMarkdown));
+  format.value = picker.format;
+  fill();
+  return [
+    h('input', {
+      type: 'search',
+      className: 'wide',
+      placeholder: t.filter,
+      value: picker.filter,
+      oninput: (event) => {
+        picker.filter = event.target.value;
+        fill();
+      },
+    }),
+    h('div', { className: 'actions' }, all,
+      h('button', { type: 'button', className: 'quiet', onclick: () => (picker.chosen.clear(), fill()) }, t.checkNone)),
+    list,
+    h('div', { className: 'row' }, format, go),
+    h('p', { className: 'hint' }, t.downloadHint),
+  ];
+}
+
+function downloads(site) {
+  if (site.pages === 0) return [];
+  if (noDownloads) return [h('h2', {}, t.download), h('p', { className: 'hint' }, t.downloadAndroid)];
+  return [
+    h('h2', {}, t.download),
+    h('div', { className: 'actions' },
+      h('button', { type: 'button', onclick: () => download(`sites/${site.id}/export`, { format: 'marweb' }) }, t.downloadAll),
+      h('button', {
+        type: 'button',
+        className: 'quiet',
+        onclick: () => {
+          picker.open = !picker.open;
+          void drawMore(site);
+        },
+      }, picker.open ? t.closePages : t.choosePages)),
+    ...(picker.open && picker.pages ? pagePicker(site) : []),
+  ];
+}
+
+/** Below the figures of a site: redrawn only when it has to be, so a choice in progress stays. */
+async function drawMore(site) {
+  if (picker.id !== site.id) picker = { id: site.id, open: false, pages: null, read: null, chosen: new Set(), filter: '', format: 'marweb' };
+  if (picker.open && (!picker.pages || picker.read !== site.lastSuccessAt)) {
+    picker.read = site.lastSuccessAt;
+    ({ pages: picker.pages } = await api('GET', `sites/${site.id}/pages`));
+  }
+  const key = JSON.stringify([site.id, site.every, site.dated, site.status === 'refused', site.pages, site.lastSuccessAt, picker.open, document.documentElement.lang]);
+  if (key === moreShown) return;
+  moreShown = key;
+  $('#site-more').replaceChildren(...[...(site.status === 'refused' ? [] : paceChoice(site)), ...downloads(site)].filter(Boolean));
+}
+
+// --- peers added by invitation -------------------------------------------------------------------------------------
+
+function peerCard(peer) {
+  const name = peer.label || t.fingerprint(peer.peerId);
+  const doing = (what) => act('POST', `trusted/${peer.peerId}/${what}`);
+  const button = (label, onclick, quiet = true) => h('button', { type: 'button', className: quiet ? 'quiet' : '', onclick }, label);
+  const mySites = sites.filter((s) => s.sitemapUrl && !s.discovered && s.status !== 'refused');
+  const tick = (site, on) => {
+    const next = on ? [...peer.mine, site.id] : peer.mine.filter((id) => id !== site.id);
+    return act('PATCH', `trusted/${peer.peerId}`, { sites: next })();
+  };
+  return h('li', { className: 'card' },
+    h('div', { className: 'title' }, h('strong', {}, name)),
+    h('p', {}, t.status[peer.status]),
+    peer.label ? h('p', { className: 'hint' }, t.fingerprint(peer.peerId)) : null,
+    peer.lastSeen ? h('p', { className: 'hint' }, t.lastSeen(date(peer.lastSeen))) : null,
+    peer.status === 'trusted' && mySites.length ? h('fieldset', {},
+      h('legend', {}, t.mine),
+      ...mySites.map((site) => h('label', { className: 'check' },
+        h('input', { type: 'checkbox', checked: peer.mine.includes(site.id), onchange: (event) => void tick(site, event.target.checked) }),
+        ' ', site.host))) : null,
+    peer.status === 'trusted' && peer.theirs.length ? h('div', {},
+      h('h3', {}, t.theirs),
+      h('ul', { className: 'plain' }, ...peer.theirs.map((site) => h('li', {},
+        h('span', { title: site.url }, site.host),
+        site.id === null
+          ? button(t.followShare, act('POST', `trusted/${peer.peerId}/follow`, { url: site.url }))
+          : h('span', { className: 'hint' }, peer.mine.includes(site.id) ? t.exchanged : t.tickIt))))) : null,
+    h('div', { className: 'actions' },
+      peer.status === 'asked' ? button(t.accept, doing('accept'), false) : null,
+      peer.status === 'asked' ? button(t.refuse, doing('refuse')) : null,
+      peer.status === 'refused' ? button(t.accept, doing('accept')) : null,
+      peer.status === 'trusted' || peer.status === 'invited'
+        ? button(t.revoke, () => (confirm(t.confirmRevoke) ? doing('revoke')() : undefined))
+        : null,
+      peer.status === 'ended' || peer.status === 'refused' ? button(t.forget, act('DELETE', `trusted/${peer.peerId}`)) : null,
+      h('input', {
+        type: 'text',
+        className: 'name',
+        placeholder: t.rename,
+        value: peer.label,
+        maxLength: 60,
+        onchange: (event) => void act('PATCH', `trusted/${peer.peerId}`, { label: event.target.value })(),
+      })),
+  );
+}
+
+function drawFriends() {
+  const key = JSON.stringify([friends, sites.map((s) => [s.id, s.host, s.discovered, s.status === 'refused']), document.documentElement.lang]);
+  if (key === friendsShown) return;
+  friendsShown = key;
+  $('#invite-on').checked = friends.enabled;
+  // Someone waiting for an answer must be seen without scrolling.
+  const waiting = friends.peers.some((p) => p.status === 'asked');
+  $('#with-invitations').insertBefore($('#peer-list'), waiting ? $('#me') : $('#check-peers'));
+  $('#with-invitations').hidden = !friends.enabled;
+  const me = friends.me;
+  $('#me').replaceChildren(...(me ? [
+    h('h2', {}, t.myId),
+    h('code', { className: 'path identifier' }, me.identifier),
+    copyButton(me.identifier, t.copyId),
+    h('p', { className: 'hint' }, t.myIdHint),
+    h('p', { className: 'hint' }, `${t.fingerprint(me.peerId)} · ${t.addresses(me.addresses.join(', '))}`),
+  ] : []));
+  // Those who wait for an answer come first.
+  const order = [...friends.peers].sort((a, b) => Number(b.status === 'asked') - Number(a.status === 'asked'));
+  $('#peer-list').replaceChildren(...(order.length ? order.map(peerCard) : [h('li', { className: 'hint' }, t.noPeers)]));
+}
+
+// --- blocked sites -------------------------------------------------------------------------------------------------
+
+function blockedCard(entry) {
+  const free = (entry.declaredFree || entry.knownFree) && entry.category !== 'restricted';
+  const path = `blocked/${encodeURIComponent(entry.site)}`;
+  return h('li', { className: `card${free ? ' failed' : ''}` },
+    h('div', { className: 'title' }, h('strong', {}, entry.site)),
+    free ? h('p', {}, h('strong', {}, t.blockedFree)) : null,
+    h('p', {}, `${t.motif[entry.motif] ?? entry.motif} — ${t.category[entry.category]}`),
+    entry.partial ? h('p', { className: 'hint' }, t.partialBlock) : null,
+    h('p', { className: 'hint' }, [entry.detail, t.checked(date(entry.checkedAt)), entry.knownFree ? t.knownFree : null].filter(Boolean).join(' · ')),
+    entry.knownFree ? null : h('label', { className: 'check' },
+      h('input', { type: 'checkbox', checked: entry.declaredFree, onchange: (event) => void act('PATCH', path, { declaredFree: event.target.checked })() }),
+      ' ', t.declareFree),
+    h('div', { className: 'actions' }, h('button', { type: 'button', className: 'quiet', onclick: act('DELETE', path) }, t.drop)),
+  );
+}
+
+// --- several addresses at once -------------------------------------------------------------------------------------
+
+const typed = () => [...new Set($('#address').value.split('\n').map((line) => line.trim()).filter(Boolean))];
+const chosenAddresses = () => typed().filter((line) => !unticked.has(line));
+
+function drawQueue() {
+  const lines = typed();
+  const many = lines.length > 1;
+  $('#address').rows = Math.min(Math.max($('#address').value.split('\n').length, 1), 8);
+  $('#queue').hidden = !many;
+  const label = () => ($('#add-button').textContent = many ? t.addMany(chosenAddresses().length) : t.add);
+  label();
+  if (!many) return $('#queue').replaceChildren();
+  $('#queue').replaceChildren(
+    h('p', { className: 'hint' }, t.queueHint(Math.max(0, max - sites.filter((s) => s.status !== 'refused').length))),
+    h('ul', { className: 'plain' }, ...lines.map((line) => h('li', {},
+      h('label', { className: 'check' },
+        h('input', {
+          type: 'checkbox',
+          checked: !unticked.has(line),
+          onchange: (event) => {
+            if (event.target.checked) unticked.delete(line);
+            else unticked.add(line);
+            label();
+          },
+        }),
+        ' ', line)))),
+  );
 }
 
 /** A site someone, often the AI, looked for here: following it stays the user's choice. */
@@ -297,11 +690,25 @@ function suggestion({ site, times }) {
   );
 }
 
+const VIEWS = { '#settings': 'settings', '#peers': 'friends', '#blocked': 'blocked' };
+const viewOf = () => (location.hash.startsWith('#site/') ? 'site' : VIEWS[location.hash] ?? 'home');
+
 /** Redraws only when something changed, so that a click is never lost. */
 function draw() {
-  const view = location.hash.startsWith('#site/') ? 'site' : location.hash === '#settings' ? 'settings' : 'home';
+  const view = viewOf();
   for (const section of document.querySelectorAll('main > section')) section.hidden = section.id !== view;
-  const signature = JSON.stringify([location.hash, sites, asked, peering, contacts, files, document.documentElement.lang, new Date().getHours()]);
+  const pending = friends.peers.filter((p) => p.status === 'asked').length;
+  $('#pending').textContent = pending || '';
+  $('#pending').hidden = pending === 0;
+  if (view === 'friends') drawFriends();
+  if (view === 'site') {
+    const site = sites.find((s) => s.id === location.hash.slice(6));
+    if (site) void drawMore(site).catch(() => {});
+  }
+  if (view === 'settings' && usage) {
+    $('#usage').textContent = t.usage(size(usage.used), size(usage.bytes), usage.followed, usage.sites, usage.words.toLocaleString(document.documentElement.lang));
+  }
+  const signature = JSON.stringify([location.hash, sites, asked, peering, contacts, files, blocked, document.documentElement.lang, new Date().getHours()]);
   if (signature === shown) return;
   shown = signature;
   // Offered once a peer is configured: before that there is nobody to share with.
@@ -313,6 +720,8 @@ function draw() {
         .join(' ');
   $('#sharing').replaceChildren(...sharingHelp());
   $('#folder').replaceChildren(path(files.dir));
+  $('#blocked-list').replaceChildren(...(blocked.length ? blocked.map(blockedCard) : [h('li', { className: 'hint' }, t.blockedNone)]));
+  $('#export-blocked').hidden = blocked.length === 0 || noDownloads;
   $('#slots').textContent = t.slots(sites.filter((s) => s.status !== 'refused').length, max);
   $('#sites').replaceChildren(...sites.map(card));
   $('#asked').hidden = asked.length === 0;
@@ -325,8 +734,12 @@ function draw() {
   $('#scope').value = sites.some((s) => s.host === chosen) ? chosen : '';
   if (view === 'site') {
     const site = sites.find((s) => s.id === location.hash.slice(6));
-    if (site) $('#site').replaceChildren(...sheet(site));
-    else location.hash = '';
+    if (site) {
+      $('#site-info').replaceChildren(...sheet(site));
+      // The explanation stays below what can be done with the site.
+      $('#site-sharing').hidden = site.status === 'refused' || Boolean(site.discovered);
+      $('#site-sharing').replaceChildren(...sharingHelp());
+    } else location.hash = '';
   }
 }
 
@@ -336,6 +749,9 @@ async function poll() {
     ({ asked } = await api('GET', 'asked'));
     peering = await api('GET', 'peers');
     files = await api('GET', 'files');
+    friends = await api('GET', 'trusted');
+    if (viewOf() === 'blocked') ({ blocked } = await api('GET', 'blocked'));
+    if (viewOf() === 'settings') usage = await api('GET', 'usage');
     draw();
     $('#add-error').dataset.offline && ($('#add-error').textContent = '');
   } catch {
@@ -363,18 +779,62 @@ async function add(url, share = false) {
   $('#add-error').textContent = '';
   try {
     await api('POST', 'sites', { url, share });
-    $('#address').value = '';
-    $('#share-new').checked = false;
     await poll();
+    return true;
   } catch (error) {
-    $('#add-error').textContent = t.errors[error.code] ?? error.message;
+    $('#add-error').textContent = why(error);
+    return false;
   }
 }
 
-$('#add').addEventListener('submit', (event) => {
+$('#add').addEventListener('submit', async (event) => {
   event.preventDefault();
-  void add($('#address').value, $('#share-new').checked && contacts > 0);
+  const share = $('#share-new').checked && contacts > 0;
+  const several = typed().length > 1;
+  const wanted = several ? chosenAddresses() : typed();
+  if (wanted.length === 0) return;
+  // What could not be added stays in the field, to be corrected or tried later.
+  const left = [];
+  let reason = '';
+  for (const url of wanted) {
+    if (!(await add(url, share))) {
+      left.push(url);
+      reason = `${several ? `${url} : ` : ''}${$('#add-error').textContent}`;
+    }
+  }
+  $('#address').value = left.join('\n');
+  unticked.clear();
+  if (left.length === 0) $('#share-new').checked = false;
+  drawQueue();
+  $('#add-error').textContent = reason;
 });
+
+$('#address').addEventListener('input', drawQueue);
+$('#address').addEventListener('keydown', (event) => {
+  // Enter adds, as in a one-line field; Shift + Enter, or a pasted list, makes several lines.
+  if (event.key !== 'Enter' || event.shiftKey || typed().length > 1) return;
+  event.preventDefault();
+  $('#add').requestSubmit();
+});
+
+$('#invite').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('#invite-error').textContent = '';
+  try {
+    await api('POST', 'trusted', { identifier: $('#their-id').value.trim(), label: $('#their-label').value });
+    $('#their-id').value = $('#their-label').value = '';
+    await poll();
+  } catch (error) {
+    $('#invite-error').textContent = why(error);
+  }
+});
+
+$('#invite-on').addEventListener('change', async (event) => {
+  await act('PATCH', 'settings', { invitations: event.target.checked })();
+});
+
+$('#check-peers').addEventListener('click', () => void act('POST', 'trusted/sync')());
+$('#export-blocked').addEventListener('click', () => void download('blocked/export'));
 
 $('#search').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -384,7 +844,7 @@ $('#search').addEventListener('submit', async (event) => {
     const reply = await api('GET', `search?${params}`);
     $('#results').replaceChildren(...(reply.found ? reply.sources.map(result) : [h('p', {}, t.missing[reply.reason])]));
   } catch (error) {
-    $('#results').replaceChildren(h('p', { className: 'error' }, t.errors[error.code] ?? error.message));
+    $('#results').replaceChildren(h('p', { className: 'error' }, why(error)));
   }
 });
 
@@ -397,6 +857,12 @@ async function loadSettings() {
   contacts = settings.peers.length;
   $('#peers').value = settings.peers.join('\n');
   $('#public').value = settings.publicAddress;
+  $('#extra-mb').value = settings.extraMB;
+  $('#extra-words').value = settings.extraWords;
+  $('#extra-sites').value = settings.extraSites;
+  $('#generous').checked = settings.generous;
+  $('#adopt').checked = settings.adopt;
+  $('#approved').value = settings.approved.join('\n');
   const mcp = { url: `${location.origin}/mcp` };
   if (isPrivate) mcp.headers = { Authorization: `Bearer ${token}` };
   $('#config').textContent = JSON.stringify({ mcpServers: { marweb: mcp } }, null, 2);
@@ -411,14 +877,24 @@ $('#prefs').addEventListener('submit', async (event) => {
       origins: $('#origins').value.split('\n').map((line) => line.trim().replace(/\/$/, '')).filter(Boolean),
       peers: $('#peers').value.split('\n').map((line) => line.trim()).filter(Boolean),
       publicAddress: $('#public').value.trim(),
+      extraMB: Number($('#extra-mb').value),
+      extraWords: Number($('#extra-words').value),
+      extraSites: Number($('#extra-sites').value),
+      generous: $('#generous').checked,
+      adopt: $('#adopt').checked,
+      approved: $('#approved').value.split('\n').map((line) => line.trim()).filter(Boolean),
     });
     await loadSettings();
-    draw();
+    await poll();
     $('#saved').textContent = t.saved;
   } catch (error) {
-    $('#saved').textContent = t.errors[error.code] ?? error.message;
+    $('#saved').textContent = why(error);
   }
 });
+
+for (const button of document.querySelectorAll('[data-add]')) {
+  button.addEventListener('click', () => ($('#extra-mb').value = String(Number($('#extra-mb').value) + Number(button.dataset.add))));
+}
 
 $('#copy').addEventListener('click', async () => {
   await navigator.clipboard.writeText($('#config').textContent);
@@ -427,7 +903,10 @@ $('#copy').addEventListener('click', async () => {
 
 window.addEventListener('hashchange', () => {
   $('#saved').textContent = '';
+  shown = friendsShown = moreShown = '';
+  $('#site-more').replaceChildren();
   draw();
+  void poll();
 });
 
 await loadSettings();
