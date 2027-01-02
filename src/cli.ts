@@ -58,6 +58,7 @@ async function main(): Promise<number> {
   console.log(t('Lecture des règles et du sitemap…', 'Reading the site rules and sitemap…'));
   const result = await crawl(address, {
     maxPages: max,
+    discover: 'fallback',
     signal: stop.signal,
     openJournal: (sitemapUrl) => openJournal(dir, sitemapUrl),
     previous: (sitemapUrl) => heldPages(dir, sitemapUrl),
@@ -76,6 +77,9 @@ async function main(): Promise<number> {
   });
   if (process.stderr.isTTY) process.stderr.write('\n');
   summary(result);
+  if (result.discovered) {
+    console.log(t('Pas de sitemap : les pages ont été trouvées en suivant les liens.', 'No sitemap: the pages were found by following links.'));
+  }
 
   if (result.stopped !== null) {
     const cause = result.networkError ?? t('erreurs du serveur', 'server errors');

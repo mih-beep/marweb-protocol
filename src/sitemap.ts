@@ -112,6 +112,18 @@ export function decodeSitemap(body: Buffer, maxBytes: number): string {
 
 export const sameHost = (a: string, b: string): boolean => a.replace(/^www\./, '') === b.replace(/^www\./, '');
 
+/** Parameters that only say where a visitor came from: two links that differ by them are one page. */
+const TRACKING = /^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|yclid|igshid|mc_cid|mc_eid|_ga|_gl)$/i;
+
+/** Removes the fragment and the tracking parameters, and leaves the rest of the address as written. */
+export function canonicalize(url: URL): void {
+  url.hash = '';
+  if (url.search === '') return;
+  const parts = url.search.slice(1).split('&');
+  const kept = parts.filter((part) => !TRACKING.test(part.split('=')[0]!));
+  if (kept.length < parts.length) url.search = kept.join('&');
+}
+
 const NOT_A_PAGE = /\.(pdf|jpe?g|png|gif|webp|svg|avif|ico|mp3|mp4|webm|avi|mov|zip|gz|rar|7z|exe|apk|dmg|css|js|json|xml|rss|atom|woff2?|docx?|xlsx?|pptx?|epub)$/i;
 
 /** The URL in normal form if it can be a page of this host, else null. */
@@ -122,7 +134,7 @@ export function pageUrl(value: string, host: string): string | null {
   } catch {
     return null;
   }
-  url.hash = '';
+  canonicalize(url);
   const href = url.href.replace(/#$/, '');
   const usable =
     (url.protocol === 'http:' || url.protocol === 'https:') &&

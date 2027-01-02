@@ -7,14 +7,23 @@ import { sha256 } from './hash.js';
 import { encodePage, MarwebError, MAX_PAGES, normalizeSitemapUrl, type PageInput } from './format.js';
 import { createClient, FetchError, type Client, type ClientOptions, type Reply } from './net.js';
 import { ALLOW_ALL, parseRobots, parseTdmrep, tdmReserves, type Robots, type TdmRule } from './rules.js';
+import type { Block as Blocking, Motif } from './registry.js';
 import {
-  collectPages, decodeSitemap, parseSitemap, sameHost, selectPages, SITEMAP_LIMITS, type SitemapEntry,
+  canonicalize, collectPages, decodeSitemap, pageUrl, parseSitemap, sameHost, selectPages, SITEMAP_LIMITS, type SitemapEntry,
 } from './sitemap.js';
 
 export const DEFAULT_PAGES = 5000;
 const MAX_PAGE_BYTES = 5 * 2 ** 20;
 /** Stop rather than insist on a site that does not want us. */
 const STOP_AFTER_REFUSALS = { atStart: 5, later: 20 };
+/** Without a sitemap, pages further than this from the first one are not looked for. */
+const MAX_DEPTH = 6;
+/** Requests beyond the page cap that may be spent on pages that are not kept. */
+const SPARE_REQUESTS = 200;
+/** Links that act rather than show, or that multiply one page without end. */
+const TRAP = /[?&](replytocom|add-to-cart|action|sessionid|phpsessid|sid|share)=/i;
+/** What a page of challenge looks like. Only ever looked for in an answer that already refuses. */
+const CHALLENGE = /cf-chl|cf_chl_|g-recaptcha|h-captcha|captcha-delivery|<title>\s*(just a moment|attention required)/i;
 
 export type SkipReason =
   | 'robots' | 'tdm' | 'auth' | 'paywall' | 'gone' | 'http-error' | 'redirect' | 'not-html'
@@ -30,6 +39,8 @@ export class CrawlRefused extends Error {
   constructor(
     readonly reason: RefusalReason,
     message: string,
+    /** What the site or the network did, in the words of the register. */
+    readonly block?: Blocking,
   ) {
     super(message);
     this.name = 'CrawlRefused';
@@ -41,6 +52,8 @@ export interface JournalEntry {
   lastmod: string | null;
   page?: PageInput;
   skip?: SkipReason;
+  /** Links of the page, kept only for a site that has no sitemap. */
+  links?: string[];
 }
 
 /** Lets an interrupted crawl resume. */
@@ -71,8 +84,15 @@ export interface CrawlOptions {
   openJournal?: (sitemapUrl: string) => Journal;
   onPlan?: (plan: Plan) => void;
   onProgress?: (progress: Progress) => void;
-  /** Called for every page that is kept. */
-  onPage?: (sitemapUrl: string, page: PageInput) => void;
+  /** Called for every page that is kept, with its size once encoded. */
+  onPage?: (sitemapUrl: string, page: PageInput, bytes: number) => void;
+  /**
+   * Follow the links of the site when it has no sitemap ('fallback'), or
+   * without looking for one ('only'). Left out, a site must have a sitemap.
+   */
+  discover?: 'fallback' | 'only';
+  /** Stop keeping pages beyond this many bytes of encoded content. */
+  maxBytes?: number;
   /** Pages of the copy already held: the crawl then refreshes it instead of reading everything again. */
   previous?: (sitemapUrl: string) => Map<string, PageInput> | null;
   /**
@@ -99,6 +119,14 @@ export interface CrawlResult {
   incomplete: boolean;
   /** Pages taken from `obtain` rather than read at the source. */
   obtained: number;
+  /** The pages were found by following links: there is no sitemap. */
+  discovered: boolean;
+  /** Every selected page has a date in the sitemap: a look at it says whether the site moved. */
+  dated: boolean;
+  /** Pages were left out because they did not fit in `maxBytes`. */
+  truncated: boolean;
+  /** Why the reading was stopped by the site or the network. */
+  block: Blocking | null;
   /** The last network error met, in the words of the system, to help tell a cut connection from a block. */
   networkError: string | null;
   /**
@@ -108,9 +136,14 @@ export interface CrawlResult {
   stopped: null | 'aborted' | 'blocked' | 'unreachable' | 'rate-limited' | 'shrunk' | 'waiting';
 }
 
+/** An address that says it is a sitemap is taken at its word. */
+const namesSitemap = (address: URL): boolean => /sitemap|\.xml(\.gz)?$/i.test(address.pathname);
+
 export interface Origin {
   robots: Robots;
   tdm: TdmRule[];
+  /** Sums up both files: the same mark means the rules have not moved. */
+  mark: string;
 }
 
 /**
@@ -133,6 +166,7 @@ export function toInputUrl(input: string): URL {
   const text = input.trim();
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    canonicalize(url);
     url.href = normalizeSitemapUrl(url.href);
     return url;
   } catch (error) {
@@ -140,12 +174,26 @@ export function toInputUrl(input: string): URL {
   }
 }
 
+const networkMotif = (message: string): Motif =>
+  /ENOTFOUND|EAI_AGAIN|ETIMEDOUT|no answer in/i.test(message) ? 'dns_timeout' : 'other';
+
+/** What an answer that refuses says: a challenge, a sign-in, or a plain no. */
+function denialOf(reply: Reply): Blocking {
+  const via = /cloudflare/i.test(String(reply.headers.server ?? '')) ? ' (Cloudflare)' : '';
+  const detail = `HTTP ${reply.status}${via}`;
+  const challenged =
+    String(reply.headers['cf-mitigated'] ?? '') === 'challenge' || CHALLENGE.test(reply.body.toString('latin1', 0, 65536));
+  if (challenged) return { motif: 'captcha', detail };
+  return { motif: reply.status === 401 ? 'http_401' : reply.status === 403 ? 'http_403' : 'other', detail };
+}
+
 function asRefusal(error: unknown, what: string): CrawlRefused {
   if (error instanceof CrawlRefused) return error;
   if (error instanceof FetchError && error.reason === 'blocked-address') {
     return new CrawlRefused('blocked-address', error.message);
   }
-  return new CrawlRefused('unreachable', `${what}: ${(error as Error).message}`);
+  const { message } = error as Error;
+  return new CrawlRefused('unreachable', `${what}: ${message}`, { motif: networkMotif(message), detail: `${what}: ${message}` });
 }
 
 /** robots.txt and tdmrep.json of one origin. When they cannot be read, nothing is crawled. */
@@ -158,11 +206,14 @@ async function readOrigin(client: Client, origin: string): Promise<Origin> {
     if (error instanceof FetchError && error.reason === 'aborted') throw error;
     throw asRefusal(error, 'robots.txt');
   }
-  if (reply.status === 401 || reply.status === 403) throw new CrawlRefused('blocked', `robots.txt answered ${reply.status}`);
+  if (reply.status === 401 || reply.status === 403) {
+    throw new CrawlRefused('blocked', `robots.txt answered ${reply.status}`, denialOf(reply));
+  }
   if (reply.status >= 500 || reply.status === 429) {
-    throw new CrawlRefused('unreachable', `robots.txt answered ${reply.status}`);
+    throw new CrawlRefused('unreachable', `robots.txt answered ${reply.status}`, denialOf(reply));
   }
   if (reply.status === 200) robots = parseRobots(reply.body.toString('utf8'));
+  let mark = `${reply.status} ${sha256(reply.body)}`;
   const host = new URL(origin).host;
   if (robots.crawlDelay !== null) client.slowDown(host, robots.crawlDelay * 1000);
 
@@ -176,8 +227,9 @@ async function readOrigin(client: Client, origin: string): Promise<Origin> {
       throw asRefusal(error, 'tdmrep.json');
     }
     if (reply.status >= 500 || reply.status === 429) {
-      throw new CrawlRefused('unreachable', `tdmrep.json answered ${reply.status}`);
+      throw new CrawlRefused('unreachable', `tdmrep.json answered ${reply.status}`, denialOf(reply));
     }
+    mark += ` ${reply.status} ${reply.status === 200 ? sha256(reply.body) : ''}`;
     if (reply.status === 200) {
       const rules = parseTdmrep(reply.body.toString('utf8'));
       // A file that announces JSON but cannot be read is not ignored; an HTML "not found" page is.
@@ -187,7 +239,7 @@ async function readOrigin(client: Client, origin: string): Promise<Origin> {
       tdm = rules ?? [];
     }
   }
-  return { robots, tdm };
+  return { robots, tdm, mark: sha256(mark) };
 }
 
 export function decodeHtml(body: Buffer, contentType: string): string {
@@ -205,8 +257,16 @@ export interface Reader {
   originOf(url: URL): Promise<Origin>;
   /** Why this URL may not be requested, or null. */
   refusalFor(url: URL): Promise<'robots' | 'tdm' | null>;
-  /** Reads one page under every rule. `held` is the copy of it from the last cycle. */
-  fetchPage(entry: SitemapEntry, held?: PageInput): Promise<PageInput | SkipReason | 'rate-limited'>;
+  /**
+   * Reads one page under every rule. `held` is the copy of it from the last
+   * cycle. `visit` is for a site without sitemap: it receives where the request
+   * ended up and the links found there, and the page's wishes about robots count.
+   */
+  fetchPage(
+    entry: SitemapEntry,
+    held?: PageInput,
+    visit?: (url: string, links: string[]) => void,
+  ): Promise<PageInput | SkipReason | 'rate-limited'>;
 }
 
 /** Everything that decides whether a page may be read and kept. Also used to check what peers send. */
@@ -214,6 +274,7 @@ export function createReader(
   client: Client,
   now: () => Date = () => new Date(),
   onNetworkError?: (message: string) => void,
+  onDenied?: (block: Blocking) => void,
 ): Reader {
   const origins = new Map<string, Promise<Origin>>();
   const originOf = (url: URL): Promise<Origin> => {
@@ -233,7 +294,11 @@ export function createReader(
     }
   };
 
-  async function fetchPage(entry: SitemapEntry, held?: PageInput): Promise<PageInput | SkipReason | 'rate-limited'> {
+  async function fetchPage(
+    entry: SitemapEntry,
+    held?: PageInput,
+    visit?: (url: string, links: string[]) => void,
+  ): Promise<PageInput | SkipReason | 'rate-limited'> {
     const url = new URL(entry.url);
     const forbidden = await refusalFor(url);
     if (forbidden !== null) return forbidden;
@@ -261,7 +326,15 @@ export function createReader(
     }
     if (reply.status === 429) return 'rate-limited';
     if (reply.status === 304 && held) return { ...held, lastmod: entry.lastmod };
-    if (reply.status === 401 || reply.status === 403) return 'auth';
+    if (reply.status === 401 || reply.status === 403) {
+      onDenied?.(denialOf(reply));
+      return 'auth';
+    }
+    // A challenge can come with "unavailable": it refuses robots all the same.
+    if (reply.status === 503 && denialOf(reply).motif === 'captcha') {
+      onDenied?.(denialOf(reply));
+      return 'auth';
+    }
     if (reply.status === 402) return 'paywall';
     if (reply.status === 404 || reply.status === 410) return 'gone';
     if (reply.status !== 200) return 'http-error';
@@ -271,6 +344,18 @@ export function createReader(
 
     const content = extract(decodeHtml(reply.body, type));
     if (content.tdmReserved) return 'tdm';
+    const wishes = String(reply.headers['x-robots-tag'] ?? '').toLowerCase();
+    if (visit) {
+      const follow = !content.nofollow && !/nofollow|none/.test(wishes);
+      const base = URL.canParse(content.base ?? '', reply.url) ? new URL(content.base ?? '', reply.url).href : reply.url;
+      const host = new URL(reply.url).hostname;
+      const links = follow
+        ? content.links.flatMap((link) => (URL.canParse(link, base) ? pageUrl(new URL(link, base).href, host) ?? [] : []))
+        : [];
+      visit(reply.url, [...new Set(links)]);
+      // A sitemap is an invitation to index what it lists; a link is not.
+      if (content.noindex || /noindex|none/.test(wishes)) return 'robots';
+    }
     if (content.paywall) return 'paywall';
     const length = content.blocks.reduce((sum, [, text]) => sum + text.length, 0);
     if (content.passwordForm && length < 200) return 'auth';
@@ -279,7 +364,8 @@ export function createReader(
     const header = (value: string | undefined, max: number): string | null =>
       value !== undefined && value.length <= max && /^[\x20-\x7e]*$/.test(value) ? value : null;
     const page: PageInput = {
-      url: entry.url,
+      // Without a sitemap, the address a page settles at is its name.
+      url: visit ? pageUrl(reply.url, url.hostname) ?? entry.url : entry.url,
       title: content.title,
       lang: content.lang,
       blocks: content.blocks,
@@ -314,8 +400,10 @@ const sitemapLoader =
       refuseRedirect: async (to) => (sameHost(to.hostname, url.hostname) ? refusalFor(to) : 'other-host'),
     });
     const { status } = reply;
-    if (status === 401 || status === 403) throw new CrawlRefused('blocked', `${address} answered ${status}`);
-    if (status === 429 || status >= 500) throw new CrawlRefused('unreachable', `${address} answered ${status}`);
+    if (status === 401 || status === 403) throw new CrawlRefused('blocked', `${address} answered ${status}`, denialOf(reply));
+    if (status === 429 || status >= 500) {
+      throw new CrawlRefused('unreachable', `${address} answered ${status}`, denialOf(reply));
+    }
     if (status !== 200) throw new CrawlRefused('no-sitemap', `${address} answered ${status}`);
     return { url: reply.url, body: reply.body };
   };
@@ -323,6 +411,29 @@ const sitemapLoader =
 /** What a reading selects, summed up: the same mark means nothing was added, removed or redated. */
 const markOf = (entries: readonly SitemapEntry[]): string =>
   sha256(entries.map((e) => `${e.url} ${e.lastmod ?? ''}`).sort().join('\n'));
+
+/**
+ * What the rules of a site say about one address today, reading robots.txt and
+ * tdmrep.json only. For a site that is not read: nothing else is asked of it.
+ */
+export async function checkRules(
+  address: string,
+  options: Pick<CrawlOptions, 'network' | 'signal'> = {},
+): Promise<{ verdict: 'allowed' | 'robots' | 'tdm' | 'blocked' | 'unreadable'; mark: string }> {
+  const client = createClient({ ...options.network, signal: options.signal });
+  try {
+    const url = toInputUrl(address);
+    const { robots, tdm, mark } = await createReader(client).originOf(url);
+    return { verdict: !robots.allows(url) ? 'robots' : tdmReserves(tdm, url) ? 'tdm' : 'allowed', mark };
+  } catch (error) {
+    if (error instanceof FetchError && error.reason === 'aborted') throw error;
+    const reason = error instanceof CrawlRefused ? error.reason : null;
+    // 'unreadable' says nothing about the site: it may be my own connection.
+    return { verdict: reason === 'tdm' || reason === 'blocked' ? reason : 'unreadable', mark: '' };
+  } finally {
+    client.close();
+  }
+}
 
 /**
  * The daily look at a site read less often than that: robots.txt, tdmrep.json
@@ -356,9 +467,16 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
   const limit = Math.min(options.maxPages ?? DEFAULT_PAGES, MAX_PAGES);
   const now = options.now ?? (() => new Date());
   const client = createClient({ ...options.network, signal: options.signal });
-  const { originOf, refusalFor, fetchPage } = createReader(client, now, (message) => {
-    result.networkError = message;
-  });
+  const { originOf, refusalFor, fetchPage } = createReader(
+    client,
+    now,
+    (message) => {
+      result.networkError = message;
+    },
+    (block) => {
+      result.block = block;
+    },
+  );
 
   const loadSitemap = sitemapLoader(client, { originOf, refusalFor });
 
@@ -390,7 +508,7 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
       const direct = await locate(address.href);
       if (direct !== null) return direct;
       // An address that names a sitemap is never replaced by another one.
-      if (/sitemap|\.xml(\.gz)?$/i.test(address.pathname)) {
+      if (namesSitemap(address)) {
         rethrow();
         throw new CrawlRefused('no-sitemap', `no sitemap at ${address.href}`);
       }
@@ -411,18 +529,66 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
 
   const result: CrawlResult = {
     sitemapUrl: '', pages: [], skipped: {}, found: 0, selected: 0, mark: '', incomplete: false, obtained: 0, networkError: null,
-    stopped: null,
+    discovered: false, dated: false, truncated: false, block: null, stopped: null,
+  };
+
+  /** Where a walk through the links begins: the page is read once and used by the walk. */
+  interface Start {
+    entry: SitemapEntry;
+    outcome: PageInput | SkipReason | 'rate-limited';
+    url: string;
+    links: string[];
+  }
+  const openStart = async (address: URL): Promise<Start> => {
+    const { robots, tdm } = await originOf(address);
+    if (tdmReserves(tdm, new URL('/', address))) throw new CrawlRefused('tdm', 'the site reserves text and data mining');
+    if (!robots.allows(address)) throw new CrawlRefused('robots', `robots.txt forbids ${address.href}`);
+    const start: Start = { entry: { url: address.href, lastmod: null, published: null }, outcome: 'empty', url: address.href, links: [] };
+    start.outcome = await fetchPage(start.entry, undefined, (url, links) => Object.assign(start, { url, links }));
+    const { outcome } = start;
+    if (outcome === 'robots' && start.links.length === 0) throw new CrawlRefused('robots', `robots forbid ${address.href}`);
+    if (outcome === 'tdm') throw new CrawlRefused('tdm', 'the site reserves text and data mining');
+    if (outcome === 'auth') throw new CrawlRefused('blocked', `${address.href} refused the request`, result.block ?? undefined);
+    if (outcome === 'network' || outcome === 'http-error' || outcome === 'rate-limited') {
+      const detail = outcome === 'network' ? result.networkError ?? 'network error' : outcome;
+      throw new CrawlRefused('unreachable', `${address.href}: ${detail}`, { motif: networkMotif(detail), detail });
+    }
+    if (outcome === 'gone' || outcome === 'not-html' || outcome === 'redirect' || outcome === 'blocked-address' || outcome === 'too-large') {
+      throw new CrawlRefused('no-sitemap', `no sitemap and no page to start from at ${address.href}`);
+    }
+    return start;
   };
 
   try {
     const address = toInputUrl(input);
-    result.sitemapUrl = normalizeSitemapUrl(await findSitemap(address));
-    const collected = await collectPages(result.sitemapUrl, async (url) => (await loadSitemap(url)).body);
-    const selected = selectPages(collected.entries, limit);
-    result.found = collected.entries.length;
+    let start: Start | null = null;
+    let selected: SitemapEntry[] = [];
+    let total = 0;
+    if (options.discover !== 'only') {
+      try {
+        result.sitemapUrl = normalizeSitemapUrl(await findSitemap(address));
+      } catch (error) {
+        const missing = error instanceof CrawlRefused && error.reason === 'no-sitemap';
+        if (!missing || options.discover !== 'fallback' || namesSitemap(address)) throw error;
+        start = await openStart(address);
+      }
+    } else start = await openStart(address);
+
+    if (start) {
+      result.discovered = true;
+      // The walk starts at one page; a refresh keeps the name the site was given the first time.
+      result.sitemapUrl = normalizeSitemapUrl(options.discover === 'only' ? address.href : start.url);
+      selected = [start.entry];
+    } else {
+      const collected = await collectPages(result.sitemapUrl, async (url) => (await loadSitemap(url)).body);
+      selected = selectPages(collected.entries, limit);
+      total = collected.entries.length;
+      result.found = total;
+      result.mark = markOf(selected);
+      if (selected.length === 0) throw new CrawlRefused('no-sitemap', 'the sitemap lists no page of this site');
+    }
     result.selected = selected.length;
-    result.mark = markOf(selected);
-    if (selected.length === 0) throw new CrawlRefused('no-sitemap', 'the sitemap lists no page of this site');
+
     const { robots } = await originOf(new URL(result.sitemapUrl));
     options.onPlan?.({
       sitemapUrl: result.sitemapUrl,
@@ -432,11 +598,11 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
     });
     const held = options.previous?.(result.sitemapUrl) ?? null;
     // A sitemap that suddenly lost most of its pages is more likely broken than emptied: wait a cycle.
-    if (held && !options.acceptShrink && collected.entries.length < Math.min(held.size, limit) / 2) {
+    if (!start && held && !options.acceptShrink && total < Math.min(held.size, limit) / 2) {
       result.stopped = 'shrunk';
       return result;
     }
-    const obtained = (await options.obtain?.(result.sitemapUrl, selected)) ?? new Map<string, PageInput>();
+    const obtained = (start ? null : await options.obtain?.(result.sitemapUrl, selected)) ?? new Map<string, PageInput>();
     if (obtained === 'wait') {
       result.stopped = 'waiting';
       return result;
@@ -444,61 +610,133 @@ export async function crawl(input: string, options: CrawlOptions = {}): Promise<
     const journal = options.openJournal?.(result.sitemapUrl);
 
     let refusals = 0;
+    /** A page that was kept without a date in the sitemap. */
+    let undated = false;
     /** The current run of failures holds an explicit refusal (401 or 403). */
     let denied = false;
-    for (const [index, entry] of selected.entries()) {
+    let bytes = 0;
+    const kept = new Set<string>();
+    const seen = new Set(selected.map((e) => e.url));
+    const depth = new Map<string, number>();
+
+    /** False when the page does not fit in the space that is left. */
+    const keep = (page: PageInput): boolean => {
+      if (kept.has(page.url)) return true;
+      const size = encodePage(page).bytes.length;
+      if (options.maxBytes !== undefined && bytes + size > options.maxBytes) {
+        result.truncated = true;
+        return false;
+      }
+      bytes += size;
+      kept.add(page.url);
+      result.pages.push(page);
+      options.onPage?.(result.sitemapUrl, page, size);
+      return true;
+    };
+
+    // Without a sitemap, `selected` grows while it is walked: breadth first.
+    for (let index = 0; index < selected.length; index++) {
+      if (start && (result.pages.length >= limit || index >= limit + SPARE_REQUESTS)) break;
+      const entry = selected[index]!;
       if (options.signal?.aborted) {
         result.stopped = 'aborted';
         break;
       }
       let outcome: PageInput | SkipReason | 'rate-limited';
       let failed = false;
+      let links: string[] = [];
       const known = journal?.get(entry.url);
       const previous = held?.get(entry.url);
       const offered = obtained.get(entry.url);
       let fromElsewhere = false;
-      if (known && known.lastmod === entry.lastmod) {
+      if (start && index === 0) {
+        outcome = start.outcome;
+        links = start.links;
+        seen.add(start.url);
+      } else if (known && known.lastmod === entry.lastmod) {
         // The rules may have changed since the page was fetched.
         outcome = (await refusalFor(new URL(entry.url))) ?? known.page ?? known.skip ?? 'empty';
-      } else if (previous && entry.lastmod !== null && previous.lastmod === entry.lastmod && !dueForReview(entry.url, now(), options.lastReadAt)) {
+        links = known.links ?? [];
+      } else if (!start && previous && entry.lastmod !== null && previous.lastmod === entry.lastmod && !dueForReview(entry.url, now(), options.lastReadAt)) {
         outcome = (await refusalFor(new URL(entry.url))) ?? previous;
       } else if (offered && offered.lastmod === entry.lastmod) {
         // My own rules still apply to a page someone else read.
         outcome = (await refusalFor(new URL(entry.url))) ?? offered;
         fromElsewhere = outcome === offered;
       } else {
-        outcome = await fetchPage(entry, previous);
+        // A walk needs the links of every page: no request of its can be answered "not modified".
+        outcome = await fetchPage(
+          entry,
+          start ? undefined : previous,
+          start ? (_url, found) => { links = found; } : undefined,
+        );
         failed = outcome === 'auth' || outcome === 'http-error' || outcome === 'network';
         denied ||= outcome === 'auth';
         if (outcome === 'network' || outcome === 'http-error') result.incomplete = true;
         // A passing failure is not a deletion.
         if (previous && (outcome === 'network' || outcome === 'http-error')) outcome = previous;
-        else if (typeof outcome !== 'string') journal?.add({ url: entry.url, lastmod: entry.lastmod, page: outcome });
-        else if (outcome !== 'rate-limited' && DEFINITIVE.has(outcome)) {
-          journal?.add({ url: entry.url, lastmod: entry.lastmod, skip: outcome });
+        else if (typeof outcome !== 'string') {
+          journal?.add({ url: entry.url, lastmod: entry.lastmod, page: outcome, ...(start ? { links } : {}) });
+        } else if (outcome !== 'rate-limited' && DEFINITIVE.has(outcome)) {
+          journal?.add({ url: entry.url, lastmod: entry.lastmod, skip: outcome, ...(start ? { links } : {}) });
         }
       }
       if (outcome === 'rate-limited') {
         result.stopped = 'rate-limited';
+        result.block = { motif: 'other', detail: 'HTTP 429' };
         break;
       }
       if (typeof outcome === 'string') {
         result.skipped[outcome] = (result.skipped[outcome] ?? 0) + 1;
       } else {
-        result.pages.push(outcome);
-        if (fromElsewhere) result.obtained++;
-        options.onPage?.(result.sitemapUrl, outcome);
+        const repeated = kept.has(outcome.url);
+        if (!keep(outcome)) break;
+        undated ||= entry.lastmod === null;
+        if (fromElsewhere && !repeated) result.obtained++;
       }
       if (failed) refusals++;
       else if (typeof outcome !== 'string') {
         refusals = 0;
         denied = false;
       }
-      options.onProgress?.({ done: index + 1, total: selected.length, kept: result.pages.length });
+      if (start) {
+        const level = (depth.get(entry.url) ?? 0) + 1;
+        for (const link of level > MAX_DEPTH ? [] : links) {
+          if (seen.has(link) || TRAP.test(link) || LOGIN.test(new URL(link).pathname)) continue;
+          if (selected.length >= limit + SPARE_REQUESTS) break;
+          seen.add(link);
+          depth.set(link, level);
+          selected.push({ url: link, lastmod: null, published: null });
+        }
+        result.selected = Math.min(selected.length, limit);
+        result.found = selected.length;
+      }
+      options.onProgress?.({
+        done: index + 1,
+        total: start ? Math.min(selected.length, limit) : selected.length,
+        kept: result.pages.length,
+      });
       if (refusals >= (result.pages.length === 0 ? STOP_AFTER_REFUSALS.atStart : STOP_AFTER_REFUSALS.later)) {
         result.stopped = denied ? 'blocked' : 'unreachable';
+        if (!denied) {
+          const detail = result.networkError ?? 'server errors';
+          result.block = { motif: networkMotif(detail), detail };
+        }
         break;
       }
+    }
+    // Only meaningful with a sitemap: then each page kept is one whose change the sitemap announces.
+    result.dated = !start && !undated && result.pages.length > 0;
+    // A link that could not be followed is not a page that disappeared.
+    if (start && held && result.stopped === null && result.incomplete) {
+      for (const [url, page] of held) {
+        if (kept.has(url) || result.pages.length >= limit) continue;
+        if ((await refusalFor(new URL(url))) === null && !keep(page)) break;
+      }
+    }
+    // Nor is a walk that found far less than before.
+    if (start && held && result.stopped === null && !options.acceptShrink && !result.truncated && result.pages.length < Math.min(held.size, limit) / 2) {
+      result.stopped = 'shrunk';
     }
     return result;
   } catch (error) {

@@ -18,7 +18,16 @@ export interface Extracted {
   paywall: boolean;
   tdmReserved: boolean;
   passwordForm: boolean;
+  /** Addresses the page links to, as written, for sites that have no sitemap. */
+  links: string[];
+  /** What relative links are resolved against, when the page says so. */
+  base: string | null;
+  /** The page asks robots not to index it, or not to follow its links. */
+  noindex: boolean;
+  nofollow: boolean;
 }
+
+const MAX_LINKS = 2000;
 
 const set = (words: string): ReadonlySet<string> => new Set(words.split(' '));
 
@@ -303,6 +312,18 @@ export function extract(html: string): Extracted {
   }
 
   const meta = (name: string): string | undefined => signals.meta.get(name);
+  // Links come from the whole page: navigation is not content, but it leads to it.
+  const links: string[] = [];
+  let base: string | null = null;
+  for (const element of walk(root)) {
+    const href = element.attrs.get('href');
+    if (href === undefined) continue;
+    if (element.tag === 'base') base ??= href;
+    else if (element.tag === 'a' && links.length < MAX_LINKS && !words(element.attrs.get('rel')).includes('nofollow')) {
+      links.push(href);
+    }
+  }
+  const robots = (meta('robots') ?? '').toLowerCase().split(/[\s,]+/);
   const tier = meta('article:content_tier')?.toLowerCase();
   return {
     title,
@@ -318,5 +339,9 @@ export function extract(html: string): Extracted {
       signals.paywallElement,
     tdmReserved: meta('tdm-reservation')?.trim() === '1',
     passwordForm: signals.passwordForm,
+    links,
+    base,
+    noindex: robots.includes('noindex') || robots.includes('none'),
+    nofollow: robots.includes('nofollow') || robots.includes('none'),
   };
 }
