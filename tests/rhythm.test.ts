@@ -87,7 +87,7 @@ test('a page taken out of the sitemap of a quiet site is removed the next day', 
   }
 });
 
-test('a site that refuses is left alone for a week, then tried again', async () => {
+test('a site that refuses is only asked for its rules for a week, then tried again', async () => {
   const { site, service, on, close, only } = await setup();
   try {
     site.routes.set('/robots.txt', { type: 'text/plain', body: 'User-agent: *\nDisallow: /\n' });
@@ -95,9 +95,12 @@ test('a site that refuses is left alone for a week, then tried again', async () 
     assert.equal(only().status, 'refused');
     assert.equal(only().pages, 0);
     assert.equal(only().retryAt, new Date(START + 8 * DAY).toISOString());
-    for (const day of [2, 4, 7]) assert.deepEqual(await on(day), [], `day ${day}`);
+    // The daily look reads the rules and nothing else: no sitemap, no page.
+    for (const day of [2, 4, 7]) assert.deepEqual(await on(day), ['/robots.txt'], `day ${day}`);
+    assert.deepEqual(await on(7), [], 'once a day');
     assert.ok((await on(8)).includes('/robots.txt'));
     assert.equal(only().retryAt, new Date(START + 22 * DAY).toISOString(), 'two weeks the second time');
+
 
     site.routes.delete('/robots.txt');
     service.refresh(only().id); // by hand, without waiting

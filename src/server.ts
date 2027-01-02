@@ -9,18 +9,24 @@ import { readFileSync } from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { FriendError } from './friends.js';
 import { handleMcp } from './mcp.js';
-import { MAX_SITES, ServiceError, type Service } from './service.js';
+import { ServiceError, type Service } from './service.js';
 import { BadArgument, functionDefinition, parseQuery } from './tools.js';
 
 const MAX_BODY_BYTES = 64 * 1024;
+/** A selection of pages to export is a long list of addresses. */
+const MAX_SELECTION_BYTES = 2 * 1024 * 1024;
 const CSP = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 const FILES: Record<string, [file: string, type: string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
-const STATUS: Record<ServiceError['code'], number> = { bad_address: 400, bad_settings: 400, unknown_site: 404, site_limit: 409 };
+const STATUS: Record<ServiceError['code'] | FriendError['code'], number> = {
+  bad_address: 400, bad_settings: 400, bad_export: 400, unknown_site: 404, site_limit: 409, share_limit: 409, cannot_share: 409,
+  bad_identifier: 400, own_identifier: 400, unknown_peer: 404,
+};
 
 class HttpError extends Error {
   constructor(
@@ -32,12 +38,12 @@ class HttpError extends Error {
   }
 }
 
-async function readBody(request: IncomingMessage): Promise<string> {
+async function readBody(request: IncomingMessage, limit = MAX_BODY_BYTES): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'too_large');
+    if (size > limit) throw new HttpError(413, 'too_large');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -100,6 +106,18 @@ export function createServer(options: { service: Service; token: string; appDir:
       return;
     }
 
+    // A download is a plain navigation, which carries no header: the ticket, good once, is the proof.
+    const ticket = /^\/marweb\/v1\/download\/([0-9a-f]{48})$/.exec(url.pathname)?.[1];
+    if (ticket && method === 'GET') {
+      const file = service.download(ticket);
+      if (!file) throw new HttpError(404, 'not_found');
+      response.setHeader('content-type', file.type);
+      response.setHeader('content-disposition', `attachment; filename="${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+      response.writeHead(200);
+      response.end(file.bytes);
+      return;
+    }
+
     if (options.private && !hasToken(request)) throw new HttpError(401, 'bad_token');
 
     if (url.pathname === '/mcp') {
@@ -111,22 +129,44 @@ export function createServer(options: { service: Service; token: string; appDir:
     const path = url.pathname.replace(/^\/marweb\/v1\//, '');
     if (path === url.pathname) throw new HttpError(404, 'not_found');
 
+    // The rest of what is read says something about the user or this machine: the interface only.
+    const mine = (): void => {
+      if (!hasToken(request)) throw new HttpError(401, 'bad_token');
+    };
+
     if (method === 'GET') {
+      const pagesOfSite = /^sites\/([0-9a-f]{8})\/pages$/.exec(path)?.[1];
+      if (pagesOfSite) {
+        mine();
+        return send(response, 200, { pages: service.pages(pagesOfSite) });
+      }
       if (path === 'search') return send(response, 200, service.search(parseQuery(Object.fromEntries(url.searchParams))));
-      if (path === 'sites') return send(response, 200, { sites: service.sites(), max: MAX_SITES });
+      if (path === 'sites') return send(response, 200, { sites: service.sites(), max: service.limits().sites });
       if (path === 'asked') {
-        // What was asked for is more telling than what is followed: the interface only.
-        if (!hasToken(request)) throw new HttpError(401, 'bad_token');
+        // What was asked for is more telling than what is followed.
+        mine();
         return send(response, 200, { asked: service.asked() });
       }
       if (path === 'files') {
-        // Local paths name the user's account: the interface only.
-        if (!hasToken(request)) throw new HttpError(401, 'bad_token');
+        // Local paths name the user's account.
+        mine();
         return send(response, 200, service.files());
       }
       if (path === 'peers') {
-        if (!hasToken(request)) throw new HttpError(401, 'bad_token');
+        mine();
         return send(response, 200, service.peering());
+      }
+      if (path === 'usage') {
+        mine();
+        return send(response, 200, service.usage());
+      }
+      if (path === 'blocked') {
+        mine();
+        return send(response, 200, { blocked: service.blocked() });
+      }
+      if (path === 'trusted') {
+        mine();
+        return send(response, 200, await service.trusted());
       }
       if (path === 'settings') return send(response, 200, service.settings());
       if (path === 'tool') return send(response, 200, functionDefinition);
@@ -139,16 +179,30 @@ export function createServer(options: { service: Service; token: string; appDir:
     }
 
     // Everything below changes something.
-    if (!hasToken(request)) throw new HttpError(401, 'bad_token');
-    const site = /^sites\/([0-9a-f]{8})(\/refresh|\/stop|\/share|\/unshare)?$/.exec(path);
-    if (method === 'DELETE' && site && !site[2]) {
-      service.remove(site[1]!);
+    mine();
+    const site = /^sites\/([0-9a-f]{8})(\/refresh|\/stop|\/share|\/unshare|\/export)?$/.exec(path);
+    const peer = /^trusted\/([0-9a-f]{16})(\/accept|\/refuse|\/revoke|\/follow)?$/.exec(path);
+    const entry = /^blocked\/([A-Za-z0-9.%_-]{1,300})$/.exec(path);
+    // The register is keyed by host name, as the address bar writes it.
+    const blockedHost = (): string => {
+      try {
+        return decodeURIComponent(entry![1]!);
+      } catch {
+        throw new HttpError(404, 'not_found');
+      }
+    };
+    if (method === 'DELETE') {
+      if (site && !site[2]) service.remove(site[1]!);
+      else if (peer && !peer[2]) service.answer(peer[1]!, 'forget');
+      else if (entry && path !== 'blocked/export') service.unblock(blockedHost());
+      else throw new HttpError(404, 'not_found');
       return send(response, 204);
     }
     if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) throw new HttpError(415, 'json_only');
     let body: Record<string, unknown>;
     try {
-      body = JSON.parse((await readBody(request)) || '{}') as Record<string, unknown>;
+      const limit = site?.[2] === '/export' ? MAX_SELECTION_BYTES : MAX_BODY_BYTES;
+      body = JSON.parse((await readBody(request, limit)) || '{}') as Record<string, unknown>;
       if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('not an object');
     } catch (error) {
       if (error instanceof HttpError) throw error;
@@ -170,6 +224,39 @@ export function createServer(options: { service: Service; token: string; appDir:
       return send(response, 204);
     }
     if (method === 'PATCH' && path === 'settings') return send(response, 200, service.updateSettings(body));
+    if (method === 'PATCH' && site && !site[2]) {
+      service.setRhythm(site[1]!, body.every);
+      return send(response, 204);
+    }
+    const prepared = (file: { ticket: string; name: string }): void =>
+      send(response, 201, { download: `/marweb/v1/download/${file.ticket}`, name: file.name });
+    if (method === 'POST' && site?.[2] === '/export') return prepared(service.export(site[1]!, body.format, body.urls));
+    if (method === 'POST' && path === 'blocked/export') return prepared(service.exportBlocked());
+    if (method === 'PATCH' && entry) {
+      if (typeof body.declaredFree !== 'boolean') throw new HttpError(400, 'bad_argument', 'declaredFree: true or false');
+      service.declareFree(blockedHost(), body.declaredFree);
+      return send(response, 204);
+    }
+    if (method === 'POST' && path === 'trusted/sync') {
+      await service.meetPeers();
+      return send(response, 204);
+    }
+    if (method === 'POST' && path === 'trusted') {
+      await service.invite(String(body.identifier ?? ''), String(body.label ?? ''));
+      return send(response, 204);
+    }
+    if (method === 'POST' && peer?.[2] === '/follow') {
+      service.followFromPeer(peer[1]!, String(body.url ?? ''));
+      return send(response, 204);
+    }
+    if (method === 'POST' && peer?.[2]) {
+      service.answer(peer[1]!, peer[2].slice(1) as 'accept' | 'refuse' | 'revoke');
+      return send(response, 204);
+    }
+    if (method === 'PATCH' && peer && !peer[2]) {
+      service.updatePeer(peer[1]!, body);
+      return send(response, 204);
+    }
     throw new HttpError(404, 'not_found');
   }
 
@@ -181,7 +268,7 @@ export function createServer(options: { service: Service; token: string; appDir:
       const [status, code, message] =
         error instanceof HttpError
           ? [error.status, error.code, error.message]
-          : error instanceof ServiceError
+          : error instanceof ServiceError || error instanceof FriendError
             ? [STATUS[error.code], error.code, error.message]
             : error instanceof BadArgument
               ? [400, 'bad_argument', error.message]
