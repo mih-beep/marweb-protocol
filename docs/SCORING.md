@@ -37,7 +37,7 @@ Quand le budget est atteint, on garde le sommet et l'étage 2.
 | Désignation, contrôle des copies, 3 copies | codé, avec transport (`P2P.md`) |
 | Pages les plus récentes d'abord, reprise, `robots.txt`, TDMRep | codé |
 | Rythme hebdomadaire selon le changement, sites écartés, demande locale (`CRAWLER.md`, § 9) | codé |
-| Disponibilité sur 7 jours, sites les moins disponibles d'abord | relevés codés pour les sites partagés ; l'ordre d'adoption attend l'adoption |
+| Disponibilité sur 7 jours, sites les moins disponibles d'abord | relevés codés ; l'adoption s'en sert |
 | Passage de relais quand les désignés ne servent rien | codé, par délai ; le budget d'octets reste à faire |
 | Langue, pays, sujet, qualité, diversité, facilité, rareté culturelle, budget d'octets | v0.2 |
 | Régularité, type de connexion, heure, réputation, cycles réussis, charge, poids unique | v0.3 |

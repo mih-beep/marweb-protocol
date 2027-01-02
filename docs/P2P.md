@@ -48,8 +48,9 @@ Corps de requête limité, 300 requêtes par minute et par adresse, 64 connexion
 
 - **Moins de 4 pairs sur un site** : tous sont désignés et lisent la source. Le partage ne soulage alors rien ; il sert à la disponibilité et au contrôle.
 - **NAT** : derrière une box, il faut une redirection de port et saisir son adresse. Pas de percement automatique.
-- **Pas de chiffrement** : les contenus sont signés et vérifiés, mais qui observe le réseau voit quels sites s'échangent.
+- **Pas de chiffrement sur le réseau public** : les contenus sont signés et vérifiés, mais qui observe le réseau voit quels sites s'échangent. Les échanges entre pairs invités sont chiffrés (`PEERING.md`).
 - **La réciprocité est une règle de ce logiciel.** Un logiciel modifié peut annoncer ce qu'il veut.
 - **Ce qui n'est visible que dans la page** (paywall, en-tête ou balise TDM) n'est vu que sur les pages contrôlées à la source : un pair qui ne respecte pas ces refus peut faire passer le reste.
 - Une page falsifiée isolée peut passer le contrôle (`CRAWLER.md`, § 10).
-- **Pas codés** : l'adoption (places libres), la DHT, le chiffrement, l'anonymat, le journal des décisions.
+- **Pas codés** : la DHT, le chiffrement du réseau public, l'anonymat, le journal des décisions.
+- **Part servie** : au plus 10 sites et 600 Mo, sauf en mode généreux. L'adoption (`CRAWLER.md`, § 6.3) est désactivée par défaut.

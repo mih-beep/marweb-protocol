@@ -1,6 +1,6 @@
 # MARWEB : l'interface web locale
 
-> **Statut : validé le 29 décembre 2026. Codé** (`app/`, `src/app.ts`), essayé sur un faux site. Le partage y est ; pas de réglage d'adoption, elle n'est pas codée.
+> **Statut : validé le 29 décembre 2026, complété le 2 janvier 2027. Codé** (`app/`, `src/app.ts`), essayé dans un navigateur sur de faux sites.
 
 ## 1. La règle
 
@@ -28,22 +28,22 @@ On cherche `/sitemap.xml` et les lignes `Sitemap:` de `robots.txt`. Le choix doi
 | réservation TDMRep | « Ce site réserve ses droits sur la fouille de textes. Il n'est pas lu. » |
 | 401, 403, connexion | « Ce site bloque l'accès automatique ou demande une connexion. » |
 | pages payantes | « 1 188 pages réservées aux abonnés ont été ignorées. » |
-| pas de sitemap | « Aucun sitemap trouvé à cette adresse. » |
-| 10 sites déjà suivis | « Tu suis déjà 10 sites. Lequel remplacer ? » |
+| pas de sitemap | les liens sont suivis, et la fiche le dit |
+| places pleines | « Tu suis déjà 10 sites. Lequel remplacer ? » (le nombre suit l'extension) |
 
 Aucun bouton pour passer outre.
 
 **Attendre des refus sur les grands journaux.** Le Monde indique bloquer par défaut tout trafic non humain ([Digiday](https://digiday.com/media/le-monde-blocked-the-bots-now-its-working-out-what-to-do-about-paying-readers-showing-up-as-agents/)) : l'exemple `lemonde.fr` de nos documents serait probablement refusé. À confirmer au premier crawl réel. Pour les démonstrations, choisir un site ouvert aux robots.
 
-## 4. Trois vues
-
-Les six écrans demandés tiennent en trois.
+## 4. Cinq vues
 
 | Vue | Contenu |
 |---|---|
-| **Accueil** | champ d'ajout, champ de recherche, sites demandés mais pas suivis, liste des sites (à jour, vieux de X, en cours, refusé ; pages ; taille ; dernière mise à jour ; changements) |
-| **Fiche d'un site** | rythme de lecture, changements du dernier cycle, pages ignorées et pourquoi, actualiser, partager, ne plus suivre ; part des pages vérifiées chez les pairs |
-| **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), applications autorisées, langue, pairs à contacter, adresse vue par les autres, « brancher mon IA ». Les ports se règlent au lancement (`--port`, `--peer-port`) |
+| **Accueil** | champ d'ajout (une ou plusieurs adresses, avec la liste à valider), champ de recherche, sites demandés mais pas suivis, liste des sites (à jour, vieux de X, en cours, refusé ; pages ; taille ; dernière mise à jour ; changements) |
+| **Fiche d'un site** | rythme de lecture et réglage, téléchargements (copie entière, pages choisies, JSON, Markdown), changements du dernier cycle, pages ignorées et pourquoi, actualiser, partager, ne plus suivre ; part des pages vérifiées chez les pairs |
+| **Pairs** | mon identifiant, ajout d'un pair, demandes, sites cochés par pair, révocation (`PEERING.md`) |
+| **Blocages** | sites voulus et bloqués, motif, dernière vérification, export à la main |
+| **Réglages** | plafond de pages (300, 5 000, jusqu'à 50 000), place et sites en plus, mode généreux, adoption et liste approuvée, applications autorisées, langue, pairs à contacter, adresse vue par les autres, « brancher mon IA ». Les ports se règlent au lancement (`--port`, `--peer-port`) |
 
 Partager demande une confirmation qui dit ce que les pairs verront. La case « partager » à l'ajout n'apparaît qu'une fois un pair saisi.
 
@@ -68,15 +68,28 @@ POST   /marweb/v1/sites/<site>/share
 POST   /marweb/v1/sites/<site>/unshare
 DELETE /marweb/v1/sites/<site>
 PATCH  /marweb/v1/settings
+PATCH  /marweb/v1/sites/<site>           {"every": 2}
+POST   /marweb/v1/sites/<site>/export    {"format": "marweb", "urls": ["…"]}
+POST   /marweb/v1/blocked/export
+PATCH  /marweb/v1/blocked/<hôte>         {"declaredFree": true}
+DELETE /marweb/v1/blocked/<hôte>
+POST   /marweb/v1/trusted                {"identifier": "marweb-peer:v1:…", "label": "…"}
+POST   /marweb/v1/trusted/<pair>/accept | refuse | revoke | follow
+PATCH  /marweb/v1/trusted/<pair>         {"sites": ["…"]}
+DELETE /marweb/v1/trusted/<pair>
+POST   /marweb/v1/trusted/sync
 ```
+
+Un export répond par une adresse de téléchargement à usage unique, valable quelques minutes, qui n'exige pas le jeton.
 
 ## 6. Ce qui est stocké
 
-Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<hôte>.<8 caractères du siteId>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `observations/`, `weights.json`, `refused.json` (`CRAWLER.md`, § 9), `peers.json` (annonces reçues), `keys/` (une clé par site, voir `ANONYMITY.md`), `token`, `staging/`.
+Le navigateur ne garde rien. Le programme écrit dans un dossier de données (`~/.marweb`) : `sites/<hôte>.<8 caractères du siteId>.marweb`, `index.db` (dérivé), `state.json` (sites suivis, réglages), `observations/`, `weights.json`, `refused.json` et `blocked.json` (`CRAWLER.md`, § 9), `announcements.json` (annonces reçues), `peers.json` (pairs invités), `cache/` (exports préparés, effacés après usage et au démarrage), `keys/` (une clé par site, voir `ANONYMITY.md`, et l'identité des invitations), `token`, `staging/`.
 
 ## 7. Limites
 
 - Disque : 10 sites pleins prennent environ 600 Mo, index de recherche compris.
+- L'application Android ne propose pas encore les téléchargements.
 - Le jeton est placé dans la page. Sur une machine à plusieurs comptes, un autre compte peut charger la page et l'obtenir ; les lectures, elles, sont ouvertes à tout programme local. MARWEB est prévu pour une machine à un seul utilisateur.
 - Le cycle quotidien ne tourne que si le programme tourne. Au lancement, les sites dont le délai est dépassé sont mis à jour. Un démarrage avec l'ordinateur viendra plus tard, désactivé par défaut.
 - **L'installation demande aujourd'hui Node, `git clone` et `npm install` : c'est un parcours de développeur.** Les applications (`PACKAGING.md`) visent le double-clic ; elles n'ont pas encore été construites.

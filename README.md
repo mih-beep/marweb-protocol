@@ -25,7 +25,9 @@ sitemap URL → crawl → clean → signed .marweb file → local search → you
 | Automatic refresh | implemented; runs while the program runs |
 | Weekly adaptation: reading pace, sites set aside, sites asked for ([SCORING.md](docs/SCORING.md)) | implemented, tested over simulated weeks |
 | Sharing between peers: designation, copy checks, availability ([P2P.md](docs/P2P.md)) | implemented; tried with several peers on one machine, not yet between two machines |
-| Adoption of sites by free slots | logic only |
+| Adoption on free places, off by default | implemented; tried on one machine |
+| Invited peers, encrypted ([PEERING.md](docs/PEERING.md), in French) | implemented; tried on one machine, not audited |
+| Sites without sitemap, quota extension, pace per site, downloads, register of blocked sites | implemented |
 
 ## The gesture
 
@@ -63,16 +65,16 @@ Search looks only at your copies. If the answer is not there, it says so: no sil
 
 ## The network
 
-- Each peer keeps **10 sites** at most.
+- Each peer keeps **10 sites** and 600 MB to start with. The extension (more MB, words or sites) is personal storage; the network only gets it in generous mode.
 - Disk, for 10 sites, search index included: about 40 MB at 300 pages per site, about 600 MB at 5,000 (per site: a 17 MB copy and a 40 MB index, measured on test pages of 6,000 characters).
 - Coverage ceiling: 100,000 peers × 10 sites = 1,000,000 slots, so about 333,000 distinct sites with 3 copies of each.
 - The least available sites come first.
 - A daily check that only rewrites what changed.
-- Sharing and adoption are **off by default** (adoption is not implemented yet). Peers see your IP address when you share: [ANONYMITY.md](docs/ANONYMITY.md).
+- Sharing, invitations and adoption are **off by default**. Peers see your IP address when you share: [ANONYMITY.md](docs/ANONYMITY.md).
 
 **Reciprocity.** To access the URLs of other peers, you must enable sharing. Without sharing, you crawl your own 10 URLs and read them — alone. With sharing, you get the network's web, and you contribute yours. Reciprocity is the contract.
 
-Each peer still keeps 10 sites at most.
+Without generous mode, each peer still serves 10 sites at most.
 
 **Try sharing on one machine**, with two terminals:
 

@@ -25,7 +25,9 @@ URL de sitemap → crawl → nettoyage → fichier .marweb signé → recherche 
 | Mise à jour automatique | codée ; elle tourne tant que le programme tourne |
 | Adaptation hebdomadaire : rythme de lecture, sites écartés, sites demandés ([SCORING.md](docs/SCORING.md)) | codée, testée sur des semaines simulées |
 | Partage entre pairs : désignation, contrôle des copies, disponibilité ([P2P.md](docs/P2P.md)) | codé ; essayé à plusieurs pairs sur une machine, pas encore entre deux machines |
-| Adoption de sites par les places libres | logique seule |
+| Adoption sur les places libres, désactivée par défaut | codée ; essayée sur une machine |
+| Pairs invités, chiffrés ([PEERING.md](docs/PEERING.md)) | codé ; essayé sur une machine, non audité |
+| Sites sans sitemap, extension du quota, rythme par site, téléchargements, registre des blocages | codés |
 
 ## Le geste
 
@@ -63,16 +65,16 @@ La recherche ne lit que tes copies. Si la réponse n'y est pas, elle le dit : pa
 
 ## Le réseau
 
-- Chaque pair garde **10 sites** au maximum.
+- Chaque pair garde **10 sites** et 600 Mo au départ. L'extension (des Mo, des mots ou des sites en plus) est un stockage personnel ; le réseau n'en profite qu'en mode généreux.
 - Disque, pour 10 sites, index de recherche compris : environ 40 Mo à 300 pages par site, environ 600 Mo à 5 000 (par site : 17 Mo de copie et 40 Mo d'index, mesurés sur des pages de test de 6 000 caractères).
 - Plafond de couverture : 100 000 pairs × 10 sites = 1 000 000 d'emplacements, soit environ 333 000 sites distincts avec 3 copies de chacun.
 - Les sites les moins disponibles passent en premier.
 - Une vérification quotidienne qui ne réécrit que ce qui a changé.
-- Le partage et l'adoption sont **désactivés par défaut** (l'adoption n'est pas encore codée). Quand tu partages, les pairs voient ton adresse IP : [ANONYMITY.md](docs/ANONYMITY.md).
+- Le partage, les invitations et l'adoption sont **désactivés par défaut**. Quand tu partages, les pairs voient ton adresse IP : [ANONYMITY.md](docs/ANONYMITY.md).
 
 **Réciprocité.** Pour accéder aux URLs des autres pairs, il faut activer le partage. Sans partage, tu crawles tes 10 URLs et tu les lis — seul. Avec partage, tu obtiens le web du réseau, et tu apportes le tien. La réciprocité est le contrat.
 
-Chaque pair garde toujours 10 sites au maximum.
+Sans mode généreux, chaque pair sert toujours 10 sites au maximum.
 
 **Essayer le partage sur une machine**, avec deux terminaux :
 

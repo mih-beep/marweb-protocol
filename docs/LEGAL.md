@@ -24,4 +24,6 @@ Ces refus sont spécifiés dans `CRAWLER.md` et codés dans le crawler. Ils n'on
 ## Réglages par défaut
 - Partage désactivé, site par site.
 - Adoption désactivée, et limitée à une liste approuvée.
+- Échange par invitation désactivé.
+- Un blocage est noté, jamais contourné. La liste reste sur la machine ; son export est un geste de l'utilisateur.
 - Retrait : un site interdit l'agent `MARWEB` dans son robots.txt.

@@ -1,6 +1,6 @@
 # MARWEB : crawler et crawl intelligent
 
-> **Statut : spécification validée le 29 décembre 2026. Codés (`src/`) : les §§ 3 à 5, 8 et 9, ainsi que la logique des §§ 6 et 7, sans transport entre pairs. Pas codés : les échanges réseau et les tests à 10 pairs du § 13. Les critères de priorité sont dans `SCORING.md`.** Les valeurs chiffrées sont des réglages par défaut.
+> **Statut : spécification validée le 29 décembre 2026, complétée le 2 janvier 2027. Codée** (`src/`), transport entre pairs compris (`P2P.md`, `PEERING.md`). Pas faits : les tests à 10 pairs du § 13 et le journal de chaque décision. Les critères de priorité sont dans `SCORING.md`. Les valeurs chiffrées sont des réglages par défaut.
 
 ## 1. Vocabulaire
 
@@ -20,6 +20,10 @@
 
 Mesuré par site de 5 000 pages de 6 000 caractères : 17 Mo de copie (`PROTOCOL.md`, § 12) et environ 40 Mo d'index de recherche (`TOOL.md`, § 6). Le pair règle son plafond, au maximum 50 000.
 
+**Budget disque.** 600 Mo au départ pour les copies et l'index, à prévoir sur 1 Go libre. Ce sont des maximums : ne pas les remplir ne coûte rien. Mesuré : copie et index pèsent 1,6 à 2 fois le contenu nettoyé, soit 10 à 12 Mo par million de mots. Une lecture s'arrête quand sa part est pleine et le dit ; les sites pas encore lus gardent chacun une part égale.
+
+**Extension** (réglages) : des Mo, des millions de mots ou des sites en plus, 50 sites au plus. C'est un stockage personnel : le réseau public reçoit toujours au plus 10 sites et 600 Mo, sauf en **mode généreux**. Les sites partagés en premier sont servis en premier.
+
 ## 3. Lire le sitemap
 
 1. `http(s)` uniquement. Les adresses privées, locales et réservées sont refusées **à la connexion**, redirections comprises.
@@ -31,6 +35,10 @@ Mesuré par site de 5 000 pages de 6 000 caractères : 17 Mo de copie (`PROTOCOL
 Une copie minimale est donc le début d'une copie étendue, et sur un site d'actualité la fenêtre glisse.
 
 Le « BFS au maximum pour les sites populaires » devient : **le plafond, pour tous les sites**.
+
+**Adresses canoniques.** Le fragment et les paramètres de suivi (`utm_*`, `fbclid`, `gclid`…) sont retirés ; les autres paramètres restent tels quels.
+
+**Sans sitemap.** Les liens sont suivis depuis l'adresse donnée, en largeur, sur le même hôte : profondeur 6, plafond de pages, 200 requêtes de marge, mêmes refus et mêmes délais. `nofollow` et `noindex` sont respectés, les pages de connexion évitées. Deux machines n'y trouvent pas forcément la même liste : le site reste local, il n'est ni partagé ni échangé.
 
 ## 4. Ce que le protocole refuse
 
@@ -101,9 +109,9 @@ r         = mon rang (score croissant)
 
 ### 6.3 Places libres (adoption)
 
-**Pas encore codée** : la logique de décision l'est, il manque la liste approuvée et l'annonce des places.
+**Désactivée par défaut.** Activée, elle ne prend que des sites d'une **liste approuvée** par l'utilisateur (20 au plus). Sans cette liste, annoncer un site suffirait à le faire télécharger et redistribuer par d'autres.
 
-**Désactivée par défaut.** Activée, elle ne prend que des sites d'une **liste approuvée** par l'utilisateur. Sans cette liste, annoncer un site suffirait à le faire télécharger et redistribuer par d'autres.
+Il n'y a pas d'annonce des places libres. Toutes les 6 heures, chaque pair mesure lui-même ce que les pairs servent des sites approuvés : il lit leurs règles et leur sitemap, et quelques pages à la source pour contrôler les copies (§ 7), sans rien garder. Les pairs contactés voient alors son adresse et les sites mesurés. Si personne ne répond, il ne conclut rien.
 
 La priorité suit la **disponibilité**, jamais un nombre de pairs ou de copies :
 
@@ -114,9 +122,9 @@ score(p)      = H("MARWEB/1:adopt", siteId, peerId(p))      # stable, sans semai
 
 - La disponibilité est **moyennée sur les 7 derniers jours**, relevé par relevé. Les détenteurs ne s'additionnent pas : trois pairs connectés à la même heure une fois par semaine laissent un site presque indisponible.
 - Un site approuvé est **indisponible** sous 90 %. Les moins disponibles passent d'abord ; dans la même tranche de 10 %, les plus demandés ici.
-- Parmi les pairs ayant une place libre, les 3 premiers rangs adoptent tout de suite. Un pair de rang `r > 3` attend `(r − 3) × 2 h`, plafonné à 20 h : les désignés n'ont peut-être pas approuvé ce site.
+- Faute de connaître les places libres des autres, chaque pair attend un délai tiré de son identité et du site, entre 0 et 20 h, puis adopte si le site manque toujours.
 - Un site disponible n'est pas adopté.
-- Un adoptant libère sa place si le site reste disponible sans lui et qu'il n'est pas parmi les 3 premiers.
+- Un adoptant libère sa place, après 7 jours au moins, si le site reste disponible sans lui et qu'il n'est pas parmi les 3 premiers. Un site ajouté par l'utilisateur passe toujours avant un site adopté.
 
 ## 7. Qu'est-ce qu'une URL disponible ?
 
@@ -162,10 +170,13 @@ Le programme note ce qu'il observe et ajuste la semaine suivante. Tout reste dan
 - **Rythme.** En fin de semaine : un site dont une page au moins a changé est lu chaque jour ; un site inchangé passe à 2, puis 4, puis 7 jours. Une première lecture ne compte pas. Les sites qui changent le plus passent en premier.
 - **Vérification quotidienne.** Quand un site est lu moins d'une fois par jour, son `robots.txt`, son `tdmrep.json` et son sitemap sont relus chaque jour, sans aucune page. Si une règle touche une page gardée, ou si le sitemap ajoute, retire ou redate une URL, le site est relu aussitôt. Seul un changement que le sitemap n'annonce pas attend la lecture suivante, 7 jours au plus.
 - **Sites écartés.** Après un refus, ou deux lectures de suite finies sur un site injoignable : nouvel essai dans 7 jours, puis 14, puis 28. Le bouton « Actualiser » essaie tout de suite.
+- **Rythme choisi.** Par site : 2, 3, 6, 12, 24 ou 48 h, ou 7 jours. Sous 24 h, si le sitemap date toutes les pages gardées, seuls les règles et le sitemap sont relus à ce rythme ; les pages le sont aussitôt qu'il bouge, et au moins chaque jour. Sans dates, toutes les pages sont redemandées à ce rythme. Les délais du site passent avant, et un site qui a répondu 429 n'est pas relu plus d'une fois par jour.
+- **Sites refusés.** Leur `robots.txt` et leur `tdmrep.json` sont relus chaque jour, rien d'autre. Un refus explicite levé relance la lecture ; un blocage technique attend sa date.
+- **Registre des blocages** (`blocked.json`) : site, motif (`robots_disallow`, `tdmrep_optout`, `http_401`, `http_403`, `paywall`, `captcha`, `dns_timeout`, `other`), détail, dernière vérification. Il reste sur la machine. L'export, à la main, n'a ni adresse de page, ni texte libre, ni heure.
 - **Demande.** Seul le nom d'hôte est gardé, jamais la recherche. Ces sites sont proposés dans l'interface.
 - Huit semaines sont conservées. « Ne plus suivre » efface aussi les traces du site.
 
-Pour les sites partagés, les relevés de disponibilité des 7 derniers jours sont dans `state.json`, les annonces reçues dans `peers.json`. Le journal de chaque décision (pairs éligibles, rang, raison), pour qu'un auditeur la recalcule, n'est pas codé. À entrées égales, décision égale ; il n'y a pas de consensus.
+Pour les sites partagés, les relevés de disponibilité des 7 derniers jours sont dans `state.json`, les annonces reçues dans `announcements.json`. Le journal de chaque décision (pairs éligibles, rang, raison), pour qu'un auditeur la recalcule, n'est pas codé. À entrées égales, décision égale ; il n'y a pas de consensus.
 
 ## 10. Sybil : accepté par design
 

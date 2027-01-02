@@ -150,7 +150,7 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 - [x] Tests : déterministe, adversarial, 1 000 abonnés = 3 crawleurs (`docs/CRAWLER.md`, § 13)
 - [x] Journal hebdomadaire et adaptation (`src/observations.ts`, `docs/CRAWLER.md`, § 9)
 - [ ] Critères enrichis, v0.2 puis v0.3 : `docs/SCORING.md`, un à un et mesurés
-- [x] Brancher cette logique sur le réseau (priorité 4) ; l'adoption reste à faire
+- [x] Brancher cette logique sur le réseau (priorité 4), adoption comprise
 
 ### Priorité 4 — La couche P2P
 
@@ -161,7 +161,9 @@ Le web public est accessible en lecture, ce qui n'autorise pas tout. Le P2P **re
 - [x] Gestion : conflits (la source tranche), versions, manquants
 - [x] Documentation dans `docs/P2P.md`
 - [ ] Tests : jusqu'à 4 pairs réels ; 10 et 100 pairs simulés restent à faire
-- [ ] Adoption (places libres, liste approuvée)
+- [x] Adoption (places libres, liste approuvée), désactivée par défaut
+- [x] Partage par invitation, chiffré : `docs/PEERING.md` (pas encore entre deux machines, pas audité)
+- [x] Extension du quota, rythme par site, sites sans sitemap, téléchargements, registre des blocages
 
 ### Priorité 5 — Le cycle 24h
 

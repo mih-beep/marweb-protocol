@@ -124,7 +124,7 @@ Le jeton est une seconde barrière : si un contrôle d'en-tête échoue, une pag
 ## 9. Limites
 
 - Les passages viennent du web. Le retrait des injections est une heuristique ; l'application doit les traiter comme des données, et le logiciel ne peut pas l'y obliger.
-- On ne trouve que ce qu'on suit (10 sites).
+- On ne trouve que ce qu'on suit (10 sites au départ).
 
 ## 10. Décisions
 

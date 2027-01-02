@@ -21,6 +21,8 @@ Les **recherches** ne sortent pas de la machine (`TOOL.md`). Le modèle d'IA ou 
 
 **MARWEB v0.1 n'offre pas l'anonymat.** Ne pas le promettre.
 
+Pairs invités (`PEERING.md`, § 8) : l'identifiant qu'on envoie contient l'adresse réseau, et le pair voit les sites cochés pour lui.
+
 ## 3. Les six options
 
 | Option | Verdict |
